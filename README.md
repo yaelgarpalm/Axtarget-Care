@@ -92,7 +92,7 @@ Las imágenes muestran pantallas Android con datos de prueba. La ubicación que 
 | **Cuidador o familiar** | Vincularse con una persona y consultar los datos que esta comparta. |
 | **Cámara independiente** | Ejecutar la detección local de movimiento desde un segundo teléfono y compartir los eventos autorizados. |
 
-Las opciones disponibles varían según los permisos otorgados y los vínculos existentes. Android muestra las solicitudes de permisos al entrar en las funciones que los requieren.
+Después de iniciar sesión, la app presenta una configuración inicial de permisos acorde con el rol y las funciones disponibles en el teléfono. Puedes omitirla; si falta un permiso, la función correspondiente puede volver a solicitarlo cuando la abras. La disponibilidad final depende de Android y del dispositivo.
 
 ## Privacidad y funcionamiento sin conexión
 
