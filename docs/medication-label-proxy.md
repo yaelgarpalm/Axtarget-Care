@@ -1,6 +1,8 @@
 # Lectura de medicamentos en la nube
 
-La lectura remota requiere una sesión autenticada de Supabase y la función Edge `medication-label`. La función valida la sesión, acepta JPEG de hasta 3 MiB y reserva una cuota por imagen antes de llamar a NVIDIA. La lectura en el teléfono es la opción inicial. Para probar la nube, usa fotografías de ejemplo sin datos personales identificables.
+> **Estado actual:** AxTarget Care ya no llama a esta función para escanear medicamentos. El lector de recetas y envases usa ML Kit incluido en la app y funciona sin conexión. Esta guía describe el endpoint remoto heredado para mantenimiento; no es necesario configurarlo para el escáner actual.
+
+La lectura remota heredada requiere una sesión autenticada de Supabase y la función Edge `medication-label`. La función valida la sesión, acepta JPEG de hasta 3 MiB y reserva una cuota por imagen antes de llamar a NVIDIA. Para cualquier prueba manual de ese endpoint, usa fotografías de ejemplo sin datos personales identificables.
 
 - **Caja o frasco.** Super VL devuelve el nombre, la concentración y la presentación del medicamento visible.
 - **Receta.** Nemotron 3.5 Parse lee el texto y el orden de la página. Super VL consulta esa transcripción y la imagen para separar los medicamentos, dosis, indicaciones y notas generales. El usuario revisa cada registro antes de guardarlo. Si Parse falla, Super VL puede leer directamente la imagen. [API de Nemotron 3.5 Parse](https://build.nvidia.com/nvidia/nemotron-3.5-parse/apireference)

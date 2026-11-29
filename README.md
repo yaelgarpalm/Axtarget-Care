@@ -31,7 +31,7 @@ De izquierda a derecha, bienvenida, resumen y zonas seguras. Capturas de Android
 - **Alertas de caída.** Ante una posible caída, una cuenta regresiva de 20 segundos permite cancelar el aviso. Si vence o se solicita ayuda, la app intenta contactar por SMS y llamada según los permisos, la SIM y la cobertura disponibles.
 - **Ubicación y zonas seguras.** Al abrir el mapa, la app busca la ubicación del teléfono si cuenta con permiso. La cartografía es de OpenStreetMap y las rutas dentro de la app usan OSRM. Desde las indicaciones se puede abrir Google Maps para iniciar la navegación allí.
 - **Pulsera y salud.** La app recibe lecturas válidas de pulso y SpO₂ de la pulsera Arduino UNO Q vinculada por Bluetooth LE. El nombre que anuncia la pulsera al emparejarse es `Tzinda`.
-- **Medicamentos.** Escanea una caja o frasco para leer el medicamento. En una receta, revisa cada medicamento detectado con su dosis e indicaciones y consulta las notas generales por separado. La lectura en el teléfono está disponible sin conexión.
+- **Medicamentos.** El registro admite principio activo, concentración, forma, vía, cantidad por toma, instrucciones de ingesta y existencias. Puedes guardar los datos disponibles aunque falten la dosis o el horario; los recordatorios se activan por separado cuando defines una pauta. Una receta agrupa varios medicamentos y conserva su diagnóstico, médico, fecha, vigencia y notas.
 - **Primer ingreso.** La bienvenida y el tutorial se adaptan al modo seleccionado. Al iniciar sesión, Android solicita los permisos correspondientes a ese modo.
 
 ## Compilar y probar
@@ -54,7 +54,7 @@ Para activar el inicio de sesión, la sincronización y los vínculos entre tel�
 
 **Continuar con Google** muestra el selector de cuentas nativo de Android y guarda la sesión de forma segura con Supabase Auth. Desde **Ajustes → Cerrar sesión** puedes volver a la pantalla de acceso y entrar o crear una cuenta. [Configurar Google](docs/supabase-backend.md#inicio-de-sesión-con-google-en-android)
 
-La lectura en la nube es opcional. La función autenticada `medication-label` usa NVIDIA Nemotron 3.5 Parse para la página de la receta y Super VL para organizar la lectura. Si la nube falla, la app vuelve a leer la imagen en el teléfono. [Configuración del OCR en la nube](docs/medication-label-proxy.md)
+El escáner de medicamentos usa el reconocimiento de texto de ML Kit incluido en Android. La lectura de fotos de envases y recetas, incluida una corrección local de exposición y contraste cuando la imagen está oscura, se hace en el teléfono y permite revisar cada resultado antes de guardarlo. Las imágenes no se envían a un servicio de OCR. Los registros y metadatos de recetas pueden sincronizarse con Supabase; el archivo adjunto de la receta permanece solo en el teléfono.
 
 ### Pulsera Arduino UNO Q
 

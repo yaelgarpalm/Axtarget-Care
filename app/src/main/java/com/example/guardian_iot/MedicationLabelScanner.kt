@@ -1,7 +1,16 @@
 package com.example.guardian_iot
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
+import android.graphics.ImageDecoder
+import android.graphics.Paint
+import android.media.ExifInterface
 import android.net.Uri
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -10,43 +19,59 @@ import com.google.mlkit.vision.text.Text
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import java.text.Normalizer
+import java.io.File
 import java.util.Locale
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.abs
 import kotlin.math.min
 
 /** Una línea leída de la foto; el alto y la posición ayudan a ubicar el nombre y la dosis. */
-data class OcrLine(val text: String, val heightPx: Int = 0, val topPx: Int = 0)
+data class OcrLine(val text: String, val heightPx: Int = 0, val topPx: Int = 0, val confidence: Float = 1f)
 
 /** Lo que la app propone a partir de una caja o receta. Siempre se revisa antes de guardar. */
 data class MedicationLabelGuess(
     val name: String = "",
     val presentation: String = "",
     val dose: String = "",
+    val activeIngredient: String = "",
+    val concentration: String = "",
+    val pharmaceuticalForm: String = "",
+    val administrationRoute: String = "",
+    val amountPerDose: String = "",
+    val ingestionInstructions: String = "",
+    val currentStock: Int? = null,
+    val minimumStockAlert: Int? = null,
     val frequency: String = "",
     val anchorTime: String = "",
     val instructions: String = "",
 ) {
     val isEmpty: Boolean
-        get() = name.isBlank() && presentation.isBlank() && dose.isBlank() && frequency.isBlank() && instructions.isBlank()
+        get() = name.isBlank() && presentation.isBlank() && dose.isBlank() && activeIngredient.isBlank() &&
+            concentration.isBlank() && pharmaceuticalForm.isBlank() && administrationRoute.isBlank() && amountPerDose.isBlank() &&
+            ingestionInstructions.isBlank() && currentStock == null && minimumStockAlert == null && frequency.isBlank() && instructions.isBlank()
 }
+
+data class MedicationPrescriptionScan(
+    val titleDiagnosis: String = "",
+    val doctorName: String = "",
+    val issueDate: String = "",
+    val validityDays: Int? = null,
+)
 
 internal data class MedicationScanResult(
     val entries: List<MedicationLabelGuess>,
     val notes: String = "",
     val recognizedText: String = "",
+    val prescription: MedicationPrescriptionScan = MedicationPrescriptionScan(),
 )
-
-/** De dónde se lee la foto: en el propio teléfono o con un modelo en la nube. */
-enum class MedicationScanMode { DEVICE, CLOUD }
 
 internal enum class MedicationDocument { LABEL, PRESCRIPTION }
 
 /** Punto de entrada desde el formulario hacia la cámara o la galería del teléfono. */
 internal interface MedicationLabelScanner {
-    val cloudAvailable: Boolean
-    fun takePhoto(document: MedicationDocument, mode: MedicationScanMode, onResult: (MedicationScanResult?, String?) -> Unit)
-    fun pickFromGallery(document: MedicationDocument, mode: MedicationScanMode, onResult: (MedicationScanResult?, String?) -> Unit)
+    fun takePhoto(document: MedicationDocument, onResult: (MedicationScanResult?, String?) -> Unit)
+    fun pickFromGallery(document: MedicationDocument, onResult: (MedicationScanResult?, String?) -> Unit)
 }
 
 /**
@@ -93,14 +118,19 @@ object MedicationLabelParser {
         "^(?:tomar|tome|administrar|aplicar|inyectar|usar|via|cada|por|durante|primera|dosis|indicaciones?|a las|con|antes|despues)\\b",
     )
     private val inlineInstruction = Regex(
-        "(?iu)\\b(?:(?:tomar|tome|administrar|aplicar|inyectar|usar|v[ií]a\\s+oral)\\b|dosis\\s*:)",
+        "(?iu)\\b(?:(?:tomar|tome|administrar|aplicar|inyectar|usar|v[ií]a\\s+oral|cada|durante)\\b|dosis\\s*:)",
     )
+    private const val amountUnits = "tabletas?|c[aá]psulas?|comprimidos?|gotas?|ampolletas?|sobres?|pulsaciones?|mg|mcg|ml|ui"
     private val prescribedAmount = Regex(
-        "(?iu)\\b(?:tomar|tome|administrar|aplicar|inyectar|usar|dosis\\s*:)\\s+(\\d+(?:[.,/]\\d+)?\\s*(?:tabletas?|c[aá]psulas?|comprimidos?|gotas?|ampolletas?|sobres?|pulsaciones?|mg|mcg|ml|ui))\\b",
+        "(?iu)\\b(?:tomar|tome|administrar|aplicar|inyectar|usar|dosis\\s*:)\\s*(\\d+(?:[.,/]\\d+)?\\s*(?:$amountUnits))\\b",
+    )
+    private val amountWithDirections = Regex(
+        "(?iu)(?<![\\p{L}\\p{N}/])(\\d+(?:[.,/]\\d+)?\\s*(?:$amountUnits))" +
+            "\\s+(?=cada\\b|c/|por\\b|durante\\b|v[ií]a\\b|al d[ií]a\\b|(?:diaria(?:mente)?|diario)\\b)",
     )
     private val notesStart = Regex("^(?:notas?|observaciones|recomendaciones|indicaciones generales|proxima cita)\\b")
     private val documentField = Regex(
-        "^(?:receta|paciente|fecha|diagnostico|firma|sello|cedula|medico|doctor|dra?\\.?|clinica|hospital|consultorio|telefono|edad|peso)\\b",
+        "^(?:receta|paciente|fecha|diagnostico|firma|sello|cedula|medico|doctor|dra?\\.?|clinica|hospital|consultorio|telefono|edad|peso|tratamiento|medicamentos)\\b",
     )
 
     private val numberWords = mapOf(
@@ -202,7 +232,10 @@ object MedicationLabelParser {
     internal fun readDocument(lines: List<OcrLine>, document: MedicationDocument): MedicationScanResult {
         if (document == MedicationDocument.LABEL) {
             val label = parse(lines).copy(frequency = "", anchorTime = "")
-            return MedicationScanResult(listOfNotNull(label.takeIf { it.name.isNotBlank() }))
+            return MedicationScanResult(
+                entries = listOfNotNull(label.takeIf { !it.isEmpty }),
+                recognizedText = lines.joinToString("\n") { it.text }.take(8_000),
+            )
         }
         val entries = mutableListOf<MedicationLabelGuess>()
         val notes = mutableListOf<String>()
@@ -213,21 +246,38 @@ object MedicationLabelParser {
         fun finishMedication() {
             currentName?.let { name ->
                 val parsed = parseEntry(currentLines, name)
-                val instructions = currentLines.mapIndexedNotNull { index, line ->
-                    if (index > 0) {
-                        line.text.takeUnless {
-                            explicitPresentation.matches(it) || containerWords.containsMatchIn(normalize(it)) ||
-                                strength.matchEntire(it) != null
-                        }
-                    } else inlineInstruction.find(line.text)?.range?.first?.let(line.text::substring)
-                }.joinToString("\n")
-                val amount = prescribedAmount.find(instructions)?.groupValues?.get(1).orEmpty()
-                val concentration = pickDose(currentLines.filterNot { instructionStart.containsMatchIn(normalize(it.text)) }, name)
-                val presentation = listOf(parsed.presentation, concentration.takeIf { amount.isNotBlank() && it != amount }.orEmpty())
-                    .filter(String::isNotBlank).joinToString(" · ")
+                val concentrationLines = mutableListOf<OcrLine>()
+                val directions = mutableListOf<String>()
+                currentLines.forEachIndexed { index, line ->
+                    val text = line.text
+                    val firstStrength = strength.find(text)
+                    val directedAmount = amountWithDirections.find(text)?.takeUnless {
+                        index == 0 && it.range.first == firstStrength?.range?.first
+                    }
+                    val inline = listOfNotNull(inlineInstruction.find(text), directedAmount)
+                        .minByOrNull { it.range.first }?.range?.first
+                    if (index == 0 || firstStrength?.range?.first == 0 &&
+                        (inline == null || inline > 0)) {
+                        concentrationLines += line.copy(text = if (inline == null) text else text.take(inline))
+                        if (inline != null) directions += text.substring(inline)
+                    } else if (!explicitPresentation.matches(text) && !containerWords.containsMatchIn(normalize(text))) {
+                        directions += text
+                    }
+                }
+                val instructions = directions.joinToString("\n")
+                val amount = (prescribedAmount.find(instructions) ?: amountWithDirections.find(instructions))
+                    ?.groupValues?.get(1).orEmpty()
+                val concentration = pickDose(concentrationLines, name)
+                val presentation = parsed.presentation
                 entries += parsed.copy(
-                    dose = amount.ifBlank { parsed.dose },
+                    dose = amount,
+                    concentration = concentration,
+                    amountPerDose = amount,
                     presentation = presentation,
+                    administrationRoute = pickAdministrationRoute(instructions),
+                    ingestionInstructions = pickIngestionInstructions(instructions),
+                    frequency = pickFrequency(instructions),
+                    anchorTime = pickAnchorTime(instructions),
                     instructions = instructions.take(1_024),
                 )
             }
@@ -235,10 +285,15 @@ object MedicationLabelParser {
             currentLines.clear()
         }
 
-        lines.forEach { raw ->
-            val line = clean(listOf(raw)).singleOrNull() ?: return@forEach
+        val prepared = lines.mapNotNull { raw ->
+            clean(listOf(raw)).singleOrNull()?.let { it to enumeration.containsMatchIn(raw.text.trim()) }
+        }
+        prepared.forEachIndexed { index, (line, enumerated) ->
             val normalized = normalize(line.text)
-            val name = prescriptionName(line.text, enumeration.containsMatchIn(raw.text.trim()))
+            val nextText = prepared.getOrNull(index + 1)?.first?.text.orEmpty()
+            val hasContinuation = !readingNotes && (strength.find(nextText)?.range?.first == 0 ||
+                prescribedAmount.containsMatchIn(nextText) || amountWithDirections.containsMatchIn(nextText))
+            val name = prescriptionName(line, enumerated && !readingNotes, hasContinuation)
             when {
                 notesStart.containsMatchIn(normalized) -> {
                     finishMedication()
@@ -249,13 +304,13 @@ object MedicationLabelParser {
                     finishMedication()
                     readingNotes = false
                 }
+                readingNotes -> notes += line.text
                 name != null -> {
                     finishMedication()
                     readingNotes = false
                     currentName = name
                     currentLines += line
                 }
-                readingNotes -> notes += line.text
                 currentName != null -> currentLines += line
             }
         }
@@ -264,10 +319,90 @@ object MedicationLabelParser {
             entries.distinct(),
             notes.joinToString("\n").take(2_000),
             lines.joinToString("\n") { it.text }.take(8_000),
+            prescription = parsePrescriptionDetails(lines),
         )
     }
 
-    private fun prescriptionName(line: String, enumerated: Boolean): String? {
+    private fun parsePrescriptionDetails(lines: List<OcrLine>): MedicationPrescriptionScan {
+        fun labeled(pattern: Regex): String = lines.firstNotNullOfOrNull { line ->
+            pattern.find(line.text)?.groupValues?.getOrNull(1)?.trim()?.takeIf(String::isNotBlank)
+        }.orEmpty()
+        val dateIndex = lines.indexOfFirst { Regex("(?i)\\b(?:fecha|emisi[oó]n|emitida|expedida)\\b").containsMatchIn(it.text) }
+        val dateLine = if (dateIndex < 0) "" else lines.drop(dateIndex).take(2).joinToString(" ") { it.text }
+        val dateMatch = Regex("\\b(\\d{1,2})[/-](\\d{1,2})[/-](\\d{2,4})\\b").find(dateLine)
+        val date = dateMatch?.let { match ->
+            val day = match.groupValues[1].toIntOrNull()
+            val month = match.groupValues[2].toIntOrNull()
+            val rawYear = match.groupValues[3].toIntOrNull()
+            val year = rawYear?.let { if (it < 100) it + 2000 else it }
+            if (day != null && month != null && year != null) runCatching {
+                java.time.LocalDate.of(year, month, day).toString()
+            }.getOrNull() else null
+        }.orEmpty()
+        val validity = lines.firstNotNullOfOrNull { line ->
+            Regex("(?i)\\bvigencia\\s*(?:de)?\\s*(\\d{1,4})\\s*d[ií]as?\\b").find(line.text)?.groupValues?.get(1)?.toIntOrNull()
+        }?.takeIf { it in 1..3650 }
+        return MedicationPrescriptionScan(
+            titleDiagnosis = labeled(Regex("(?i)\\bdiagn[oó]stico\\s*[:\\-–]\\s*(.{2,160})")),
+            doctorName = labeled(Regex("(?i)\\b(?:m[eé]dico|doctor(?:a)?|dr\\.?|dra\\.?)\\s*[:\\-–]\\s*(.{2,120})")),
+            issueDate = date,
+            validityDays = validity,
+        )
+    }
+
+    private fun pickActiveIngredient(lines: List<OcrLine>): String = lines.firstNotNullOfOrNull { line ->
+        Regex("(?i)(?:principio\\s+activo|composici[oó]n)\\s*[:\\-–]\\s*([^;\\n]{2,120})")
+            .find(line.text)?.groupValues?.get(1)?.trim()?.takeIf(String::isNotBlank)
+    }.orEmpty()
+
+    private fun pickStock(lines: List<OcrLine>): Int? = lines.firstNotNullOfOrNull { line ->
+        Regex("(?i)\\b(?:existencias?\\s+actuales?|stock\\s+actual)\\s*[:\\-–]?\\s*(\\d{1,5})\\b")
+            .find(line.text)?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it >= 0 }
+    }
+
+    private fun pickMinimumStock(lines: List<OcrLine>): Int? = lines.firstNotNullOfOrNull { line ->
+        Regex("(?i)\\b(?:existencia\\s+m[ií]nima|stock\\s+m[ií]nimo)\\s*[:\\-–]?\\s*(\\d{1,5})\\b")
+            .find(line.text)?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it >= 0 }
+    }
+
+    private fun pickPharmaceuticalForm(text: String): String {
+        val normalized = normalize(text)
+        val forms = listOf(
+            "tableta" to "Tableta", "comprimido" to "Comprimido", "capsula" to "Cápsula",
+            "jarabe" to "Jarabe", "suspension" to "Suspensión", "gotas" to "Gotas",
+            "inyeccion" to "Inyección", "inyectable" to "Inyectable", "inhalador" to "Inhalador",
+            "pomada" to "Pomada", "unguento" to "Ungüento", "crema" to "Crema", "gel" to "Gel",
+            "parche" to "Parche", "supositorio" to "Supositorio", "solucion" to "Solución",
+        )
+        return forms.firstOrNull { Regex("\\b${it.first}\\w*\\b").containsMatchIn(normalized) }?.second.orEmpty()
+    }
+
+    private fun pickAdministrationRoute(text: String): String {
+        val normalized = normalize(text)
+        return when {
+            Regex("\\b(?:via\\s+)?oral\\b").containsMatchIn(normalized) -> "Oral"
+            Regex("\\bsublingual\\b").containsMatchIn(normalized) -> "Sublingual"
+            Regex("\\b(?:via\\s+)?topica\\b").containsMatchIn(normalized) -> "Tópica"
+            Regex("\\boftalmica\\b|\\ben\\s+los\\s+ojos\\b").containsMatchIn(normalized) -> "Oftálmica"
+            Regex("\\bintramuscular\\b").containsMatchIn(normalized) -> "Intramuscular"
+            Regex("\\bintravenosa\\b").containsMatchIn(normalized) -> "Intravenosa"
+            Regex("\\brectal\\b").containsMatchIn(normalized) -> "Rectal"
+            else -> ""
+        }
+    }
+
+    private fun pickIngestionInstructions(text: String): String {
+        val normalized = normalize(text)
+        val options = listOf(
+            "en ayunas" to "En ayunas", "con alimentos" to "Con alimentos", "despues de comer" to "Después de comer",
+            "antes de comer" to "Antes de comer", "evitar lacteos" to "Evitar lácteos", "evitar alcohol" to "Evitar alcohol",
+        )
+        return options.firstOrNull { it.first in normalized }?.second.orEmpty()
+    }
+
+    private fun prescriptionName(source: OcrLine, enumerated: Boolean, hasContinuation: Boolean): String? {
+        if (source.confidence < 0.58f) return null
+        val line = source.text
         val normalized = normalize(line)
         if (notesStart.containsMatchIn(normalized) || documentField.containsMatchIn(normalized) ||
             instructionStart.containsMatchIn(normalized) || explicitPresentation.matches(line)) return null
@@ -277,9 +412,10 @@ object MedicationLabelParser {
         if (concentration == null && containerWords.containsMatchIn(normalize(content))) return null
         val prefix = (concentration?.let { content.substring(0, it.range.first) } ?: content)
             .trim().trimEnd('–', '—', ':', '-', '·', '(').trimEnd()
-        val candidate = nameCandidate(prefix)
-        val catalogMatch = catalogName(prefix, allowFuzzy = false)
-        if (explicit != null || concentration != null || enumerated) return catalogMatch ?: candidate
+        val candidate = nameCandidate(prefix).takeIf { source.confidence >= 0.78f }
+        val catalogMatch = catalogName(prefix, allowFuzzy = source.confidence >= 0.86f && concentration != null)
+        if (explicit != null && source.confidence >= 0.64f) return catalogMatch ?: candidate
+        if (concentration != null || enumerated || hasContinuation) return catalogMatch ?: candidate
         return catalogMatch?.takeIf { tokenize(it).size == tokenize(prefix).size }
     }
 
@@ -290,7 +426,7 @@ object MedicationLabelParser {
                 .trim('|', '·', '-', ';')
                 .replace(enumeration, "")
                 .trim()
-            if (text.length < 2) null else OcrLine(text, line.heightPx, line.topPx)
+            if (text.length < 2) null else OcrLine(text, line.heightPx, line.topPx, line.confidence)
     }
 
     private fun parseEntry(cleaned: List<OcrLine>, detectedName: String? = null): MedicationLabelGuess {
@@ -301,6 +437,14 @@ object MedicationLabelParser {
             name = name,
             presentation = pickPresentation(cleaned),
             dose = pickDose(cleaned, name),
+            activeIngredient = pickActiveIngredient(cleaned),
+            concentration = pickDose(cleaned, name),
+            pharmaceuticalForm = pickPharmaceuticalForm(joined),
+            administrationRoute = pickAdministrationRoute(joined),
+            amountPerDose = (prescribedAmount.find(joined) ?: amountWithDirections.find(joined))?.groupValues?.get(1).orEmpty(),
+            ingestionInstructions = pickIngestionInstructions(joined),
+            currentStock = pickStock(cleaned),
+            minimumStockAlert = pickMinimumStock(cleaned),
             frequency = pickFrequency(joined),
             anchorTime = pickAnchorTime(joined),
         )
@@ -314,6 +458,12 @@ object MedicationLabelParser {
         name = if (guess.name.isBlank()) "" else catalogName(guess.name) ?: tidyName(guess.name),
         presentation = tidyPresentation(guess.presentation),
         dose = tidyDose(guess.dose),
+        activeIngredient = tidyName(guess.activeIngredient),
+        concentration = tidyDose(guess.concentration),
+        pharmaceuticalForm = guess.pharmaceuticalForm.trim().take(80),
+        administrationRoute = guess.administrationRoute.trim().take(80),
+        amountPerDose = guess.amountPerDose.trim().take(80),
+        ingestionInstructions = guess.ingestionInstructions.trim().take(500),
         frequency = normalizeFrequency(guess.frequency),
         anchorTime = pickAnchorTime(guess.anchorTime),
     )
@@ -337,7 +487,7 @@ object MedicationLabelParser {
         lines.forEach { line ->
             explicitName.find(line.text)?.groupValues?.get(1)?.let { explicit ->
                 val value = tidyName(removeTrailingFormWord(brandPrefix(explicit) ?: explicit))
-                if (value.length in 3..64) return value
+                if (line.confidence >= 0.55f && value.length in 3..64) return value
             }
         }
         // El catálogo reconoce el medicamento aunque el OCR cambie una letra o venga la sal.
@@ -346,9 +496,16 @@ object MedicationLabelParser {
                 .thenBy { it.value.topPx }
                 .thenBy { it.index },
         )
-        ranked.forEach { (_, line) -> catalogName(line.text)?.let { return it } }
+        ranked.forEach { (_, line) ->
+            if (line.confidence >= 0.45f) {
+                val exact = catalogName(line.text, allowFuzzy = false)
+                val fuzzySupported = line.confidence >= 0.86f &&
+                    (strength.containsMatchIn(line.text) || lines.any { strength.containsMatchIn(it.text) })
+                (exact ?: catalogName(line.text, allowFuzzy = fuzzySupported))?.let { return it }
+            }
+        }
         // Sin catálogo, la marca suele ser el texto más grande del empaque.
-        ranked.forEach { (_, line) -> nameCandidate(line.text)?.let { return it } }
+        ranked.forEach { (_, line) -> if (line.confidence >= 0.72f) nameCandidate(line.text)?.let { return it } }
         return ""
     }
 
@@ -605,38 +762,154 @@ object MedicationLabelParser {
 
 /** Ejecuta el reconocimiento de texto en el teléfono: la imagen no se sube ni se conserva. */
 internal object MedicationLabelReader {
-    private val executor = Executors.newSingleThreadExecutor()
+    private const val TIMEOUT_MS = 15_000L
+    private val executor = Executors.newFixedThreadPool(2)
     private val main by lazy { Handler(Looper.getMainLooper()) }
 
-    fun read(context: Context, uri: Uri, document: MedicationDocument, onResult: (MedicationScanResult?, String?) -> Unit) {
+    fun read(
+        context: Context,
+        uri: Uri,
+        document: MedicationDocument,
+        onResult: (MedicationScanResult?, String?) -> Unit,
+    ): () -> Unit {
         val appContext = context.applicationContext
-        executor.execute {
-            val image = runCatching { InputImage.fromFilePath(appContext, uri) }.getOrElse { failure ->
-                Log.w("MedicationScan", "No se pudo abrir la imagen (${failure.javaClass.simpleName})")
-                main.post { onResult(null, "No se pudo abrir la imagen. Intenta con otra foto o con una imagen de la galería.") }
-                return@execute
+        val pending = AtomicReference<((MedicationScanResult?, String?) -> Unit)?>(onResult)
+        val timeout = Runnable {
+            pending.getAndSet(null)?.invoke(null, "La lectura tardó demasiado. Prueba con una foto más cercana o escribe los datos a mano.")
+        }
+        fun complete(result: MedicationScanResult?, error: String? = null) {
+            main.post {
+                main.removeCallbacks(timeout)
+                pending.getAndSet(null)?.invoke(result, error)
             }
-            fun complete(result: MedicationScanResult?) {
-                main.post {
-                    onResult(result, if (result == null) "No se pudo leer la imagen. Revisa que tenga buena luz e intenta otra vez." else null)
+        }
+        main.postDelayed(timeout, TIMEOUT_MS)
+        val worker = executor.submit {
+            val bitmap: Bitmap
+            val rotation: Int
+            try {
+                val maxEdge = if (document == MedicationDocument.PRESCRIPTION) 2800 else 1920
+                val decoded = decodeImage(appContext, uri, maxEdge)
+                bitmap = improveExposure(decoded.first)
+                if (bitmap !== decoded.first) decoded.first.recycle()
+                rotation = decoded.second
+            } catch (failure: Exception) {
+                Log.w("MedicationScan", "No se pudo abrir la imagen (${failure.javaClass.simpleName})")
+                complete(null, "No se pudo abrir la imagen. Intenta con otra foto o con una imagen de la galería.")
+                return@submit
+            }
+            if (pending.get() == null) {
+                bitmap.recycle()
+                return@submit
+            }
+            val readError = "No se pudo leer la imagen. Revisa el enfoque y la iluminación e intenta otra vez."
+            val recognizer = runCatching { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
+                .getOrElse { bitmap.recycle(); complete(null, readError); return@submit }
+            val recognition = runCatching { recognizer.process(InputImage.fromBitmap(bitmap, rotation)) }
+                .getOrElse { bitmap.recycle(); recognizer.close(); complete(null, readError); return@submit }
+            recognition.addOnCompleteListener(executor) { task ->
+                try {
+                    if (pending.get() != null) {
+                        val result = runCatching {
+                            if (task.isSuccessful) MedicationLabelParser.readDocument(task.result.toOcrLines(), document) else null
+                        }.getOrNull()
+                        complete(result, readError.takeIf { result == null })
+                    }
+                } finally {
+                    recognizer.close()
+                    bitmap.recycle()
                 }
             }
-            val recognizer = runCatching { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
-                .getOrElse { complete(null); return@execute }
-            val recognition = runCatching { recognizer.process(image) }
-                .getOrElse { recognizer.close(); complete(null); return@execute }
-            recognition.addOnCompleteListener(executor) { task ->
-                val result = runCatching {
-                    if (task.isSuccessful) MedicationLabelParser.readDocument(task.result.toOcrLines(), document) else null
-                }.getOrNull()
-                recognizer.close()
-                complete(result)
+        }
+        return {
+            pending.set(null)
+            main.removeCallbacks(timeout)
+            worker.cancel(true)
+        }
+    }
+
+    private fun decodeImage(context: Context, uri: Uri, maxEdge: Int): Pair<Bitmap, Int> {
+        val resolver = context.contentResolver
+        if (Build.VERSION.SDK_INT >= 28) {
+            val source = if (uri.scheme == "file") ImageDecoder.createSource(File(requireNotNull(uri.path)))
+                else ImageDecoder.createSource(resolver, uri)
+            val bitmap = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                val edge = maxOf(info.size.width, info.size.height)
+                if (edge > maxEdge) {
+                    decoder.setTargetSize(
+                        (info.size.width.toLong() * maxEdge / edge).toInt().coerceAtLeast(1),
+                        (info.size.height.toLong() * maxEdge / edge).toInt().coerceAtLeast(1),
+                    )
+                }
             }
+            return bitmap to 0 // ImageDecoder applies the image orientation.
+        }
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+        check(bounds.outWidth > 0 && bounds.outHeight > 0)
+        var sample = 1
+        while (maxOf(bounds.outWidth, bounds.outHeight) / sample > maxEdge) sample *= 2
+        val rotation = runCatching {
+                resolver.openInputStream(uri)?.use {
+                    when (ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
+                        ExifInterface.ORIENTATION_ROTATE_90 -> 90
+                        ExifInterface.ORIENTATION_ROTATE_180 -> 180
+                        ExifInterface.ORIENTATION_ROTATE_270 -> 270
+                        else -> 0
+                    }
+                }
+        }.getOrNull() ?: 0
+        val bitmap = resolver.openInputStream(uri)?.use {
+            BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
+        }
+        return checkNotNull(bitmap) to rotation
+    }
+
+    /** Only correct low-exposure or low-contrast images; ordinary photos stay byte-for-byte intact. */
+    private fun improveExposure(source: Bitmap): Bitmap {
+        val histogram = IntArray(256)
+        val step = (maxOf(source.width, source.height) / 240).coerceAtLeast(1)
+        var samples = 0
+        for (y in 0 until source.height step step) for (x in 0 until source.width step step) {
+            val pixel = source.getPixel(x, y)
+            val gray = ((android.graphics.Color.red(pixel) * 299 + android.graphics.Color.green(pixel) * 587 +
+                android.graphics.Color.blue(pixel) * 114) / 1000).coerceIn(0, 255)
+            histogram[gray]++
+            samples++
+        }
+        fun percentile(fraction: Float): Int {
+            val target = (samples * fraction).toInt().coerceAtLeast(1)
+            var cumulative = 0
+            histogram.forEachIndexed { value, count ->
+                cumulative += count
+                if (cumulative >= target) return value
+            }
+            return 255
+        }
+        val low = percentile(0.05f)
+        val middle = percentile(0.50f)
+        val high = percentile(0.95f)
+        val range = high - low
+        if (range >= 78 && middle in 105..238) return source
+
+        val scale = (172f / range.coerceAtLeast(72)).coerceIn(1f, 1.52f)
+        val target = if (middle < 105) 150f else 128f
+        val offset = target - scale * middle
+        val matrix = ColorMatrix(floatArrayOf(
+            scale, 0f, 0f, 0f, offset,
+            0f, scale, 0f, 0f, offset,
+            0f, 0f, scale, 0f, offset,
+            0f, 0f, 0f, 1f, 0f,
+        ))
+        val paint = Paint(Paint.FILTER_BITMAP_FLAG).apply { colorFilter = ColorMatrixColorFilter(matrix) }
+        return Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888).also { enhanced ->
+            Canvas(enhanced).drawBitmap(source, 0f, 0f, paint)
         }
     }
 
     private fun Text.toOcrLines(): List<OcrLine> = textBlocks.flatMap { block -> block.lines }.map { line ->
         val box = line.boundingBox
-        OcrLine(line.text, box?.height() ?: 0, box?.top ?: 0)
+        OcrLine(line.text, box?.height() ?: 0, box?.top ?: 0, line.confidence.coerceIn(0f, 1f))
     }.sortedBy { it.topPx }
 }

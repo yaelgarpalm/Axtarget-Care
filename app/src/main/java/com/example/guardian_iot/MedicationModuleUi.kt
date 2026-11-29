@@ -36,6 +36,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Date
 import java.util.Locale
+import java.util.UUID
 import java.util.concurrent.Executors
 
 /** Small view/controller module kept outside MainActivity to avoid growing the main screen logic. */
@@ -48,6 +49,7 @@ internal class MedicationModuleUi(
     private val sessionActive: Boolean = true,
     private val currentUserId: String = "",
     private val scanner: MedicationLabelScanner? = null,
+    private val pickPrescriptionAttachment: (((Uri?) -> Unit) -> Unit)? = null,
     private val onBack: () -> Unit,
 ) {
     private val db = repository.database
@@ -325,7 +327,11 @@ internal class MedicationModuleUi(
         header.addView(titles, LinearLayout.LayoutParams(0, -2, 1f))
         header.addView(tz.statusPill(tag, tone))
         item.addView(header)
-        item.addView(label(medication.frequency, muted, 14).apply { setPadding(0, dp(4), 0, 0) })
+        item.addView(label(
+            medication.frequency.takeIf(String::isNotBlank)?.let { "$it · ${if (medication.remindersEnabled) "con recordatorios" else "sin recordatorios"} " }
+                ?: "Registro sin horario de toma",
+            muted, 14,
+        ).apply { setPadding(0, dp(4), 0, 0) })
 
         item.addView(label("Horario", muted, 12, true).apply { setPadding(0, dp(10), 0, 0) })
         val scheduleValue = medication.scheduleTimes.joinToString(" · ").ifBlank { "Sin horario definido" }
@@ -344,6 +350,14 @@ internal class MedicationModuleUi(
         if (medication.instructions.isNotBlank()) {
             item.addView(label("Indicaciones", muted, 12, true).apply { setPadding(0, dp(8), 0, 0) })
             item.addView(label(medication.instructions, muted, 14))
+        }
+        if (medication.currentStock != null) {
+            val low = medication.minimumStockAlert?.let { medication.currentStock <= it } == true
+            item.addView(label(
+                "Existencias: ${medication.currentStock}${medication.minimumStockAlert?.let { " · mínimo $it" }.orEmpty()}" +
+                    if (low) " · Reposición próxima" else "",
+                if (low) tz.warning else muted, 13, low,
+            ).apply { setPadding(0, dp(8), 0, 0) })
         }
         val shareRow = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -481,7 +495,11 @@ internal class MedicationModuleUi(
         }
     }
 
-    private data class PrescriptionReview(val scan: MedicationScanResult, val index: Int = 0) {
+    private data class PrescriptionReview(
+        val scan: MedicationScanResult,
+        val prescription: MedicationPrescription? = null,
+        val index: Int = 0,
+    ) {
         val medication get() = scan.entries[index]
         val hasNext get() = index + 1 < scan.entries.size
     }
@@ -494,7 +512,7 @@ internal class MedicationModuleUi(
 
         var frequency = existing?.frequency ?: "Diaria"
         var waitingForFirstTime = false
-        var waitingForFrequency = false
+        var waitingForFrequency = existing == null
         var anchor = existing?.let { MedicationSchedulePolicy.intervalAnchor(it.scheduleTimes) }
             ?: selectedTimes.minOrNull() ?: "08:00"
         val dialog = Dialog(activity, if (dark) android.R.style.Theme_Material_NoActionBar else android.R.style.Theme_Material_Light_NoActionBar)
@@ -515,8 +533,23 @@ internal class MedicationModuleUi(
                 ?: "Revisa la información de tu receta.", gapBelow = 34)
         val scanSlot = v5.column()
         content.addView(scanSlot)
-        val name = v5.field(content, "Nombre del medicamento", existing?.name.orEmpty(), "Escribe el nombre", marginBelow = 12)
-        val dose = v5.field(content, "Dosis y presentación", existing?.prescribedDose.orEmpty(), "Según lo indicado en tu receta", marginBelow = 12)
+        v5.section(content, "Datos del medicamento")
+        val name = v5.field(content, "Nombre comercial", existing?.name.orEmpty(), "Ej. Tempra", marginBelow = 12)
+        val activeIngredient = input(content, "Principio activo (opcional)", existing?.activeIngredient.orEmpty(), hintText = "Ej. Paracetamol")
+        val concentration = input(content, "Concentración (opcional)", existing?.concentration.orEmpty(), hintText = "Ej. 500 mg o 250 mg/5 ml")
+        val pharmaceuticalForm = input(content, "Forma farmacéutica (opcional)", existing?.pharmaceuticalForm.orEmpty(), hintText = "Tableta, jarabe, gotas…")
+        val administrationRoute = input(content, "Vía de administración (opcional)", existing?.administrationRoute.orEmpty(), hintText = "Oral, tópica, oftálmica…")
+        val amountPerDose = input(content, "Cantidad por toma (opcional)", existing?.amountPerDose.orEmpty(), hintText = "Ej. 1.5 tabletas o 10 ml")
+        val dose = v5.field(content, "Dosis indicada (opcional)", existing?.prescribedDose.orEmpty(), "La dosis que te indicaron", marginBelow = 12)
+        val ingestionInstructions = input(content, "Instrucciones de ingesta (opcional)", existing?.ingestionInstructions.orEmpty(), hintText = "En ayunas, con alimentos…")
+        val presentation = input(content, "Presentación del envase (opcional)", existing?.presentation.orEmpty(), hintText = "Ej. caja con 30 tabletas")
+        val currentStock = input(content, "Existencias actuales (opcional)", existing?.currentStock?.toString().orEmpty(), hintText = "Número de unidades disponibles")
+            .apply { inputType = InputType.TYPE_CLASS_NUMBER }
+        val minimumStock = input(content, "Avisar cuando queden (opcional)", existing?.minimumStockAlert?.toString().orEmpty(), hintText = "Umbral mínimo de existencias")
+            .apply { inputType = InputType.TYPE_CLASS_NUMBER }
+        val instructions = input(content, "Notas o indicaciones (opcional)", existing?.instructions.orEmpty(),
+            multiline = true, hintText = "Notas adicionales del medicamento")
+        v5.section(content, "Dosis y horarios")
         content.addView(v5.text("Primera toma", 13, muted))
         v5.gap(content, 9)
         val firstDose = v5.action(content, "Elige fecha y hora", R.drawable.v5_clock, cardColor, accent,
@@ -526,7 +559,19 @@ internal class MedicationModuleUi(
         v5.gap(content, 9)
         val frequencySlot = v5.column()
         content.addView(frequencySlot)
-        v5.gap(content, 30)
+        val timeList = v5.column()
+        content.addView(timeList)
+        val endButton = v5.action(content, "", fill = cardColor, fg = accent) {}
+        fun setEndLabel() {
+            endButton.text = selectedEnd?.let { "Termina · " + formatLocalDate(it) } ?: "Añadir fecha final"
+            endButton.contentDescription = endButton.text
+        }
+        setEndLabel()
+        endButton.setOnClickListener { showDatePicker(selectedEnd ?: selectedStart) { selectedEnd = it; setEndLabel() } }
+        v5.action(content, "Quitar fecha final", fill = cardColor, fg = accent) { selectedEnd = null; setEndLabel() }
+        val currentFrequency = v5.action(content, if (waitingForFrequency) "Elegir frecuencia" else frequency, fill = cardColor, fg = accent) {}
+        val active = tz.switchRow(content, "Activar recordatorios", "Define una dosis y horario para recibir avisos.",
+            value = existing?.remindersEnabled ?: false, action = {})
         val sharing = v5.panel(content, padding = 11, margin = 24)
         val shareWithCaregiver = v5.toggleRow(sharing, "Compartir con cuidador", "Solo con un vínculo autorizado",
             R.drawable.v5_people, existing?.shareWithCaregiver ?: false)
@@ -535,30 +580,6 @@ internal class MedicationModuleUi(
         content.addView(formError)
         val footer = v5.column()
         content.addView(footer)
-        if (existing == null) v5.gap(content, 100)
-        val extra = v5.panel(content, padding = 14)
-        val extraOptions = v5.column().apply { visibility = if (existing == null) View.GONE else View.VISIBLE }
-        v5.action(extra, "Más opciones", fill = cardColor, fg = accent, margin = 0) {
-            extraOptions.visibility = if (extraOptions.visibility == View.VISIBLE) View.GONE else View.VISIBLE
-        }
-        extra.addView(extraOptions)
-        val presentation = input(extraOptions, "Presentación o unidad (opcional)", existing?.presentation.orEmpty(),
-            hintText = "Ej. caja con 30 tabletas")
-        val endButton = v5.action(extraOptions, "", fill = cardColor, fg = accent) {}
-        fun setEndLabel() {
-            endButton.text = selectedEnd?.let { "Termina · " + formatLocalDate(it) } ?: "Añadir fecha final"
-            endButton.contentDescription = endButton.text
-        }
-        setEndLabel()
-        endButton.setOnClickListener { showDatePicker(selectedEnd ?: selectedStart) { selectedEnd = it; setEndLabel() } }
-        v5.action(extraOptions, "Quitar fecha final", fill = cardColor, fg = accent) { selectedEnd = null; setEndLabel() }
-        val currentFrequency = v5.action(extraOptions, frequency, fill = cardColor, fg = accent) {}
-        val timeList = v5.column()
-        extraOptions.addView(timeList)
-        val instructions = input(extraOptions, "Indicaciones personales (opcional)", existing?.instructions.orEmpty(),
-            multiline = true, hintText = "Ej. tomar con agua después del desayuno")
-        val active = tz.switchRow(extraOptions, "Activar recordatorios", "Solo para este medicamento.",
-            value = existing?.isActive ?: true, action = {})
 
         fun pickTime(value: String, onPicked: (String) -> Unit) {
             val parts = value.split(':')
@@ -635,14 +656,26 @@ internal class MedicationModuleUi(
             }.show()
         }
         refreshSchedule()
+        active.setOnCheckedChangeListener { _, enabled ->
+            if (enabled && existing == null && selectedTimes.isEmpty()) waitingForFirstTime = true
+            refreshSchedule()
+        }
 
         val labelScanner = scanner
         fun applyGuess(guess: MedicationLabelGuess) {
             if (guess.name.isNotBlank()) name.setText(guess.name)
+            if (guess.activeIngredient.isNotBlank()) activeIngredient.setText(guess.activeIngredient)
+            if (guess.concentration.isNotBlank()) concentration.setText(guess.concentration)
+            else if (guess.dose.isNotBlank() && review == null) concentration.setText(guess.dose)
+            if (guess.pharmaceuticalForm.isNotBlank()) pharmaceuticalForm.setText(guess.pharmaceuticalForm)
+            if (guess.administrationRoute.isNotBlank()) administrationRoute.setText(guess.administrationRoute)
+            if (guess.amountPerDose.isNotBlank()) amountPerDose.setText(guess.amountPerDose)
             if (guess.presentation.isNotBlank()) presentation.setText(guess.presentation)
             if (guess.dose.isNotBlank()) dose.setText(guess.dose)
+            if (guess.ingestionInstructions.isNotBlank()) ingestionInstructions.setText(guess.ingestionInstructions)
             if (guess.instructions.isNotBlank()) instructions.setText(guess.instructions)
-            if (guess.presentation.isNotBlank() || guess.instructions.isNotBlank()) extraOptions.visibility = View.VISIBLE
+            guess.currentStock?.let { currentStock.setText(it.toString()) }
+            guess.minimumStockAlert?.let { minimumStock.setText(it.toString()) }
             if (guess.frequency in MedicationSchedulePolicy.frequencyOptions) {
                 frequency = guess.frequency
                 waitingForFrequency = false
@@ -673,30 +706,127 @@ internal class MedicationModuleUi(
             }
         }
 
-        fun details(guess: MedicationLabelGuess) = buildString {
+        fun details(guess: MedicationLabelGuess, isLabel: Boolean = false) = buildString {
             if (guess.name.isNotBlank()) appendLine(guess.name)
-            if (guess.dose.isNotBlank()) appendLine("Dosis o concentración: ${guess.dose}")
+            val strengthValue = guess.concentration.ifBlank { if (isLabel) guess.dose else "" }
+            if (strengthValue.isNotBlank()) appendLine("Concentración: $strengthValue")
+            if (guess.activeIngredient.isNotBlank()) appendLine("Principio activo: ${guess.activeIngredient}")
+            if (guess.dose.isNotBlank() && !isLabel) appendLine("Dosis indicada: ${guess.dose}")
+            if (guess.amountPerDose.isNotBlank()) appendLine("Cantidad por toma: ${guess.amountPerDose}")
+            if (guess.pharmaceuticalForm.isNotBlank()) appendLine("Forma: ${guess.pharmaceuticalForm}")
+            if (guess.administrationRoute.isNotBlank()) appendLine("Vía: ${guess.administrationRoute}")
             if (guess.presentation.isNotBlank()) appendLine("Presentación: ${guess.presentation}")
             if (guess.frequency.isNotBlank()) appendLine("Frecuencia: ${guess.frequency}")
             if (guess.anchorTime.isNotBlank()) appendLine("Hora: ${guess.anchorTime}")
+            if (guess.ingestionInstructions.isNotBlank()) appendLine("Ingesta: ${guess.ingestionInstructions}")
             if (guess.instructions.isNotBlank()) append(guess.instructions)
         }.trim()
 
-        var scanAgain: () -> Unit = {}
-        fun showGuessReview(guess: MedicationLabelGuess) {
+        fun showRecognizedText(text: String) {
             AlertDialog.Builder(activity)
-                .setTitle("Datos detectados")
-                .setMessage(details(guess) + "\n\nCompara cada campo con el envase o la receta antes de guardarlo.")
-                .setNegativeButton("Cancelar", null)
-                .setNeutralButton("Escanear otra vez") { _, _ -> scanAgain() }
-                .setPositiveButton("Usar estos datos") { _, _ -> applyGuess(guess) }
+                .setTitle("Texto leído en el teléfono")
+                .setMessage(text.ifBlank { "No se detectó texto legible." })
+                .setPositiveButton("Cerrar", null)
                 .show()
+        }
+
+        var scanAgain: () -> Unit = {}
+
+        fun showPrescriptionMetadata(scan: MedicationScanResult) {
+            var issueDate = scan.prescription.issueDate.ifBlank { LocalDate.now().toString() }
+            var attachmentUri: String? = null
+            val metadataDialog = Dialog(activity, if (dark) android.R.style.Theme_Material_NoActionBar else android.R.style.Theme_Material_Light_NoActionBar)
+            val metadataRoot = v5.column().apply {
+                setBackgroundColor(paper)
+                setPadding(dp(20), dp(27), dp(20), 0)
+                isFocusableInTouchMode = true
+            }
+            val metadataScroll = ScrollView(activity).apply { isFillViewport = true; isVerticalScrollBarEnabled = false }
+            val metadataContent = v5.column().apply { setPadding(0, 0, 0, dp(24)) }
+            metadataScroll.addView(metadataContent)
+            metadataRoot.addView(metadataScroll, LinearLayout.LayoutParams(-1, -1))
+            metadataContent.addView(v5.iconButton(R.drawable.v5_back, "Volver a la receta") { metadataDialog.dismiss() },
+                LinearLayout.LayoutParams(dp(44), dp(44)))
+            v5.header(metadataContent, "Datos de la receta", "Agrupa los medicamentos de esta prescripción. Puedes completar lo que el OCR no leyó.", gapBelow = 24)
+            val title = input(metadataContent, "Diagnóstico o referencia (opcional)", scan.prescription.titleDiagnosis,
+                hintText = "Ej. Infección respiratoria")
+            val doctor = input(metadataContent, "Médico que prescribe (opcional)", scan.prescription.doctorName,
+                hintText = "Nombre del médico")
+            val dateButton = v5.action(metadataContent, "Emitida · ${formatLocalDate(issueDate)}", R.drawable.v5_clock, cardColor, accent) {}
+            dateButton.setOnClickListener {
+                showDatePicker(issueDate) { issueDate = it; dateButton.text = "Emitida · ${formatLocalDate(issueDate)}" }
+            }
+            val validity = input(metadataContent, "Vigencia en días (opcional)", scan.prescription.validityDays?.toString().orEmpty(),
+                hintText = "Ej. 7")
+                .apply { inputType = InputType.TYPE_CLASS_NUMBER }
+            val generalNotes = input(metadataContent, "Notas generales (opcional)", scan.notes,
+                multiline = true, hintText = "Indicaciones globales del médico")
+            val attachmentStatus = v5.text("Sin archivo adjunto", 13, muted)
+            metadataContent.addView(attachmentStatus)
+            v5.action(metadataContent, "Adjuntar foto o PDF (opcional)", fill = cardColor, fg = accent) {
+                val picker = pickPrescriptionAttachment
+                if (picker == null) toast("No se pudo abrir el selector de archivos.")
+                else picker { uri ->
+                    attachmentUri = uri?.toString()
+                    attachmentStatus.text = if (uri == null) "Sin archivo adjunto" else "Archivo guardado en este teléfono."
+                }
+            }
+            val error = v5.text("", 14, tz.onCriticalSurface, bold = true).apply { visibility = View.GONE }
+            metadataContent.addView(error)
+            v5.action(metadataContent, "Continuar con medicamentos", R.drawable.v5_check) {
+                val days = validity.text.toString().trim().takeIf(String::isNotBlank)?.toIntOrNull()
+                val validation = when {
+                    title.text.length > 160 -> "El diagnóstico o referencia no puede superar 160 caracteres."
+                    doctor.text.length > 120 -> "El nombre del médico no puede superar 120 caracteres."
+                    validity.text.isNotBlank() && (days == null || days !in 1..3650) -> "La vigencia debe ser un número entre 1 y 3650 días."
+                    generalNotes.text.length > 2_000 -> "Las notas generales superan 2000 caracteres."
+                    else -> null
+                }
+                if (validation != null) {
+                    error.text = validation
+                    error.visibility = View.VISIBLE
+                    return@action
+                }
+                val prescription = MedicationPrescription(
+                    id = UUID.randomUUID().toString(), ownerUserId = ownerId,
+                    titleDiagnosis = title.text.toString().trim(), doctorName = doctor.text.toString().trim(),
+                    issueDate = issueDate, validityDays = days, attachmentUri = attachmentUri,
+                    generalNotes = generalNotes.text.toString().trim(),
+                )
+                metadataDialog.dismiss()
+                showMedicationForm(null, PrescriptionReview(scan, prescription))
+            }
+            metadataContent.addView(button("Cancelar", false) { metadataDialog.dismiss() })
+            v5.showFullScreen(metadataDialog, metadataRoot)
+        }
+
+        fun showGuessReview(guess: MedicationLabelGuess, isLabel: Boolean = false, recognizedText: String = "") {
+            val builder = AlertDialog.Builder(activity)
+                .setTitle("Datos detectados")
+                .setMessage(details(guess, isLabel) + "\n\nCompara cada campo con el envase o la receta antes de guardarlo.")
+                .setNegativeButton(if (recognizedText.isBlank()) "Cancelar" else "Escanear otra vez") { _, _ ->
+                    if (recognizedText.isNotBlank()) scanAgain()
+                }
+                .setPositiveButton("Usar estos datos") { _, _ ->
+                    if (isLabel) {
+                        applyGuess(guess.copy(dose = "", concentration = guess.concentration.ifBlank { guess.dose }))
+                    } else {
+                        applyGuess(guess)
+                    }
+                }
+            if (recognizedText.isNotBlank()) {
+                builder.setNeutralButton("Ver texto") { _, _ -> showRecognizedText(recognizedText) }
+            }
+            builder.show()
         }
 
         fun showPrescriptionReview(scan: MedicationScanResult) {
             val count = scan.entries.size
-            val summary = scan.entries.joinToString("\n\n", transform = ::details)
+            val summary = scan.entries.joinToString("\n\n") { details(it) }
             val message = buildString {
+                if (scan.prescription.titleDiagnosis.isNotBlank()) append("Referencia: ${scan.prescription.titleDiagnosis}\n\n")
+                if (scan.prescription.doctorName.isNotBlank()) append("Médico: ${scan.prescription.doctorName}\n")
+                if (scan.prescription.issueDate.isNotBlank()) append("Fecha: ${scan.prescription.issueDate}\n\n")
                 if (count == 0) append("No se identificaron medicamentos. Puedes consultar el texto o intentar con otra imagen de la receta.")
                 else append(summary)
                 if (scan.notes.isNotBlank()) append("\n\nNotas generales\n${scan.notes}")
@@ -708,8 +838,7 @@ internal class MedicationModuleUi(
                 .setNegativeButton("Cancelar", null)
             if (scan.recognizedText.isNotBlank()) {
                 builder.setNeutralButton("Ver texto") { _, _ ->
-                    AlertDialog.Builder(activity).setTitle("Texto reconocido").setMessage(scan.recognizedText)
-                        .setPositiveButton("Volver") { _, _ -> showPrescriptionReview(scan) }.show()
+                    showRecognizedText(scan.recognizedText)
                 }
             }
             builder.setPositiveButton(if (count > 0) "Revisar registros" else "Intentar otra vez") { _, _ ->
@@ -720,7 +849,7 @@ internal class MedicationModuleUi(
                         .setNegativeButton("Cancelar", null).show()
                     else -> {
                         dialog.dismiss()
-                        showMedicationForm(null, PrescriptionReview(scan))
+                        showPrescriptionMetadata(scan)
                     }
                 }
             }.show()
@@ -732,7 +861,19 @@ internal class MedicationModuleUi(
                 result != null && document == MedicationDocument.PRESCRIPTION &&
                     (result.entries.isNotEmpty() || result.notes.isNotBlank() || result.recognizedText.isNotBlank()) ->
                     showPrescriptionReview(result)
-                result?.entries?.size == 1 -> showGuessReview(result.entries.single())
+                result?.entries?.size == 1 -> showGuessReview(
+                    result.entries.single(),
+                    isLabel = document == MedicationDocument.LABEL,
+                    recognizedText = result.recognizedText,
+                )
+                document == MedicationDocument.LABEL && result?.recognizedText?.isNotBlank() == true ->
+                    AlertDialog.Builder(activity)
+                        .setTitle("Revisa el texto detectado")
+                        .setMessage("El teléfono leyó la imagen, pero no pudo identificar con seguridad el medicamento. Comprueba el nombre y la concentración antes de completar el registro.")
+                        .setNegativeButton("Intentar otra vez") { _, _ -> scanAgain() }
+                        .setNeutralButton("Ver texto") { _, _ -> showRecognizedText(result.recognizedText) }
+                        .setPositiveButton("Escribir a mano", null)
+                        .show()
                 else -> AlertDialog.Builder(activity)
                     .setTitle("No se pudo leer la imagen")
                     .setMessage(error ?: "Usa una foto nítida y bien iluminada en la que se vea el texto completo.")
@@ -742,6 +883,7 @@ internal class MedicationModuleUi(
             }
         }
 
+        var document = MedicationDocument.LABEL
         fun showScanOptions() {
             val labelScannerValue = labelScanner ?: return
             val chooser = Dialog(activity)
@@ -751,37 +893,35 @@ internal class MedicationModuleUi(
             }
             panel.addView(label("Escanear medicamento", ink, 22, true))
             gap(panel, 8)
-            var document = MedicationDocument.LABEL
             val documentOptions = v5.column()
             panel.addView(documentOptions)
+            val tips = label("", muted, 13)
+            panel.addView(tips)
             fun updateDocumentOptions() {
                 documentOptions.removeAllViews()
                 v5.segments(documentOptions, listOf("Caja o frasco", "Receta completa"), document.ordinal) { index ->
                     document = MedicationDocument.entries[index]
                     updateDocumentOptions()
                 }
+                tips.text = if (document == MedicationDocument.PRESCRIPTION) {
+                    "La lectura se hace en este teléfono. Muestra la hoja completa, enfoca el texto y evita reflejos. Escanea una hoja a la vez."
+                } else {
+                    "La lectura se hace en este teléfono. Enfoca de cerca el nombre y la concentración; usa buena luz y evita reflejos."
+                }
             }
             updateDocumentOptions()
             gap(panel, 8)
-            val tips = label("Encuadra el texto completo con buena luz. Si la receta tiene varias hojas, escanea una por vez.", muted, 13)
-            panel.addView(tips)
-            val cloud = if (labelScannerValue.cloudAvailable) {
-                tz.switchRow(
-                    panel, "Leer en la nube", "La imagen se envía a NVIDIA mediante Supabase. Elige una foto sin datos personales identificables.",
-                    value = false, action = { },
-                )
-            } else null
             gap(panel, 8)
             panel.addView(button("Tomar foto", true, R.drawable.ic_camera) {
-                val mode = if (cloud?.isChecked == true) MedicationScanMode.CLOUD else MedicationScanMode.DEVICE
+                val selectedDocument = document
                 chooser.dismiss()
-                labelScannerValue.takePhoto(document, mode) { result, error -> handleScanResult(document, result, error) }
+                labelScannerValue.takePhoto(selectedDocument) { result, error -> handleScanResult(selectedDocument, result, error) }
             })
             gap(panel, 8)
             panel.addView(button("Elegir imagen", false) {
-                val mode = if (cloud?.isChecked == true) MedicationScanMode.CLOUD else MedicationScanMode.DEVICE
+                val selectedDocument = document
                 chooser.dismiss()
-                labelScannerValue.pickFromGallery(document, mode) { result, error -> handleScanResult(document, result, error) }
+                labelScannerValue.pickFromGallery(selectedDocument) { result, error -> handleScanResult(selectedDocument, result, error) }
             })
             gap(panel, 6)
             panel.addView(button("Cancelar", false) { chooser.dismiss() })
@@ -819,14 +959,22 @@ internal class MedicationModuleUi(
             val buttonView = saveButton
             val chosenFrequency = frequency
             val interval = MedicationSchedulePolicy.intervalHours(chosenFrequency)
-            val schedule = if (interval != null) MedicationSchedulePolicy.intervalTimes(anchor, interval).orEmpty()
+            val schedule = if (selectedTimes.isEmpty() && !active.isChecked) emptyList()
+                else if (interval != null) MedicationSchedulePolicy.intervalTimes(anchor, interval).orEmpty()
                 else selectedTimes.distinct().sorted()
+            val stockValue = currentStock.text.toString().trim().takeIf(String::isNotBlank)?.toIntOrNull()
+            val minimumValue = minimumStock.text.toString().trim().takeIf(String::isNotBlank)?.toIntOrNull()
             val validation = when {
-                waitingForFrequency -> "Selecciona la frecuencia indicada para este medicamento."
-                waitingForFirstTime -> "Elige la fecha y hora de la primera toma."
+                active.isChecked && waitingForFrequency -> "Selecciona la frecuencia indicada para activar los recordatorios."
+                active.isChecked && waitingForFirstTime -> "Elige la fecha y hora de la primera toma."
                 instructions.text.toString().trim().length > 500 -> "Las indicaciones superan los 500 caracteres. Revisa el texto antes de guardarlo."
                 presentation.text.toString().trim().length > 80 -> "La presentación supera los 80 caracteres. Revisa el texto antes de guardarlo."
-                else -> MedicationSchedulePolicy.validate(name.text.toString(), dose.text.toString(), chosenFrequency, schedule, selectedStart, selectedEnd)
+                currentStock.text.isNotBlank() && stockValue == null -> "Las existencias actuales deben ser un número entero."
+                minimumStock.text.isNotBlank() && minimumValue == null -> "El mínimo de existencias debe ser un número entero."
+                (stockValue != null && stockValue < 0) || (minimumValue != null && minimumValue < 0) -> "Las existencias no pueden ser menores que cero."
+                minimumValue != null && stockValue == null -> "Agrega las existencias actuales antes de definir una alerta mínima."
+                else -> MedicationSchedulePolicy.validate(name.text.toString(), dose.text.toString(), chosenFrequency,
+                    schedule, selectedStart, selectedEnd, active.isChecked)
             }
             if (validation != null) {
                 formError.text = validation
@@ -839,9 +987,19 @@ internal class MedicationModuleUi(
             buttonView.isEnabled = false
             buttonView.text = "Guardando…"
             val saved = runCatching {
-                repository.createMedication(ownerId, name.text.toString(), dose.text.toString(), presentation.text.toString(),
-                    chosenFrequency, schedule, selectedStart, selectedEnd,
-                    instructions.text.toString(), active.isChecked, shareWithCaregiver.isChecked, existing)
+                review?.prescription?.let(repository::savePrescription)
+                repository.createMedication(
+                    ownerId = ownerId, name = name.text.toString(), dose = dose.text.toString(),
+                    presentation = presentation.text.toString(), frequency = chosenFrequency.takeIf { schedule.isNotEmpty() }.orEmpty(),
+                    times = schedule, startDate = selectedStart, endDate = selectedEnd, instructions = instructions.text.toString(),
+                    isActive = existing?.isActive ?: true, shareWithCaregiver = shareWithCaregiver.isChecked, existing = existing,
+                    activeIngredient = activeIngredient.text.toString(), concentration = concentration.text.toString(),
+                    pharmaceuticalForm = pharmaceuticalForm.text.toString(), administrationRoute = administrationRoute.text.toString(),
+                    amountPerDose = amountPerDose.text.toString(), ingestionInstructions = ingestionInstructions.text.toString(),
+                    currentStock = stockValue, minimumStockAlert = minimumValue,
+                    prescriptionId = review?.prescription?.id ?: existing?.prescriptionId,
+                    remindersEnabled = active.isChecked,
+                )
             }
             saved.onFailure {
                 buttonView.isEnabled = true
@@ -853,7 +1011,7 @@ internal class MedicationModuleUi(
             }
             saved.onSuccess { item ->
                 if (existing != null) MedicationReminderScheduler.cancelMedication(activity, existing)
-                if (item.isActive) MedicationReminderScheduler.scheduleMedication(activity, item)
+                if (item.isActive && item.remindersEnabled) MedicationReminderScheduler.scheduleMedication(activity, item)
                 db.markOverdue(ownerId)
                 SyncScheduler.enqueue(activity)
                 dialog.dismiss()
@@ -904,13 +1062,31 @@ internal class MedicationModuleUi(
 
     private fun showDetails(medication: Medication) {
         val latest = db.intakes(ownerId, limit = 500).filter { it.medicationId == medication.id }.maxByOrNull { it.scheduledAtMillis }
+        val prescription = medication.prescriptionId?.let { db.getPrescription(ownerId, it) }
         val message = buildString {
-            append("Dosis indicada: ${medication.prescribedDose}\n")
+            if (medication.prescribedDose.isNotBlank()) append("Dosis indicada: ${medication.prescribedDose}\n")
+            if (medication.activeIngredient.isNotBlank()) append("Principio activo: ${medication.activeIngredient}\n")
+            if (medication.concentration.isNotBlank()) append("Concentración: ${medication.concentration}\n")
+            if (medication.pharmaceuticalForm.isNotBlank()) append("Forma farmacéutica: ${medication.pharmaceuticalForm}\n")
+            if (medication.administrationRoute.isNotBlank()) append("Vía de administración: ${medication.administrationRoute}\n")
+            if (medication.amountPerDose.isNotBlank()) append("Cantidad por toma: ${medication.amountPerDose}\n")
+            if (medication.ingestionInstructions.isNotBlank()) append("Con alimentos: ${medication.ingestionInstructions}\n")
             if (medication.presentation.isNotBlank()) append("Presentación: ${medication.presentation}\n")
-            append("Frecuencia: ${medication.frequency}\nHorarios: ${medication.scheduleTimes.joinToString(" · ")}\n")
+            if (medication.frequency.isNotBlank()) append("Frecuencia: ${medication.frequency}\n")
+            append("Horarios: ${medication.scheduleTimes.joinToString(" · ").ifBlank { "Sin horarios definidos" }}\n")
             append("Inicio: ${medication.startDate}\n")
             medication.endDate?.let { append("Fin: $it\n") }
+            medication.currentStock?.let { append("Existencias: $it\n") }
+            medication.minimumStockAlert?.let { append("Mínimo para alerta: $it\n") }
             if (medication.instructions.isNotBlank()) append("Instrucciones: ${medication.instructions}\n")
+            prescription?.let {
+                append("\nReceta: ${it.titleDiagnosis.ifBlank { "Sin título" }}\n")
+                if (it.doctorName.isNotBlank()) append("Médico: ${it.doctorName}\n")
+                append("Emitida: ${it.issueDate}\n")
+                it.validityDays?.let { days -> append("Vigencia: $days días\n") }
+                if (it.generalNotes.isNotBlank()) append("Notas generales: ${it.generalNotes}\n")
+                if (it.attachmentUri != null) append("Receta adjunta guardada en este teléfono.\n")
+            }
             append("Estado: ${if (medication.isActive && !medication.isDeleted) "activo" else "pausado o archivado"}\n")
             if (latest != null) append("Último horario registrado: ${formatDateTime(latest.scheduledAtMillis)} · ${displayStatus(latest)}")
         }
@@ -998,7 +1174,7 @@ internal class MedicationModuleUi(
         }
         saved.onSuccess { updated ->
             MedicationReminderScheduler.cancelMedication(activity, medication)
-            if (updated.isActive) MedicationReminderScheduler.scheduleMedication(activity, updated)
+            if (updated.isActive && updated.remindersEnabled) MedicationReminderScheduler.scheduleMedication(activity, updated)
             db.markOverdue(ownerId)
             SyncScheduler.enqueue(activity)
             toast("Próximos avisos desde las ${MedicationSchedulePolicy.intervalAnchor(updated.scheduleTimes)}.")
@@ -1112,8 +1288,9 @@ internal class MedicationModuleUi(
             else -> "Requiere atención"
         }
 
-    private fun doseLine(medication: Medication): String =
-        medication.prescribedDose + medication.presentation.takeIf(String::isNotBlank)?.let { " · $it" }.orEmpty()
+    private fun doseLine(medication: Medication): String = listOf(
+        medication.prescribedDose, medication.concentration, medication.pharmaceuticalForm, medication.presentation,
+    ).filter(String::isNotBlank).distinct().joinToString(" · ").ifBlank { "Completa los detalles del medicamento" }
 
     private fun spokenTime(millis: Long): String = formatTime(millis).split(":")
         .let { parts -> "${parts.getOrNull(0)?.toIntOrNull() ?: 0}:${parts.getOrNull(1)?.toString()?.padStart(2, '0') ?: "00"}" }

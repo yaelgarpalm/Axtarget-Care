@@ -23,6 +23,31 @@ data class Medication(
     val createdAtMillis: Long = System.currentTimeMillis(),
     val updatedAtMillis: Long = System.currentTimeMillis(),
     val syncState: String = "pending",
+    val activeIngredient: String = "",
+    val concentration: String = "",
+    val pharmaceuticalForm: String = "",
+    val administrationRoute: String = "",
+    val amountPerDose: String = "",
+    val ingestionInstructions: String = "",
+    val currentStock: Int? = null,
+    val minimumStockAlert: Int? = null,
+    val prescriptionId: String? = null,
+    val remindersEnabled: Boolean = true,
+)
+
+/** Grouping metadata for a physical prescription. The attachment stays in the device database. */
+data class MedicationPrescription(
+    val id: String,
+    val ownerUserId: String,
+    val titleDiagnosis: String,
+    val doctorName: String = "",
+    val issueDate: String,
+    val validityDays: Int? = null,
+    val attachmentUri: String? = null,
+    val generalNotes: String = "",
+    val createdAtMillis: Long = System.currentTimeMillis(),
+    val updatedAtMillis: Long = System.currentTimeMillis(),
+    val syncState: String = "pending",
 )
 
 data class MedicationIntake(
@@ -59,11 +84,20 @@ object MedicationSchedulePolicy {
         times: List<String>,
         startDate: String,
         endDate: String?,
+        scheduleEnabled: Boolean = true,
     ): String? {
         if (name.trim().isEmpty()) return "Escribe el nombre del medicamento."
         if (name.trim().length > 120) return "El nombre no puede superar 120 caracteres."
-        if (dose.trim().isEmpty()) return "Escribe la dosis tal como fue indicada."
+        if (scheduleEnabled && dose.trim().isEmpty()) return "Escribe la dosis tal como fue indicada para activar los recordatorios."
         if (dose.trim().length > 120) return "La dosis no puede superar 120 caracteres."
+        val start = runCatching { LocalDate.parse(startDate) }.getOrNull()
+            ?: return "La fecha de inicio debe usar el formato AAAA-MM-DD."
+        if (endDate != null) {
+            val end = runCatching { LocalDate.parse(endDate) }.getOrNull()
+                ?: return "La fecha final debe usar el formato AAAA-MM-DD."
+            if (end.isBefore(start)) return "La fecha final no puede ser anterior a la fecha de inicio."
+        }
+        if (!scheduleEnabled) return null
         val interval = intervalHours(frequency)
         if (interval == null && frequencyIntervalDays(frequency) == null) return "Selecciona una frecuencia disponible."
         if (times.isEmpty() || times.size > 12 || times.any { !timePattern.matches(it) })
@@ -74,13 +108,6 @@ object MedicationSchedulePolicy {
             if (times.sorted() != expected) {
                 return "Con «$frequency» los horarios deben repetirse cada $interval horas. Vuelve a elegir la primera toma."
             }
-        }
-        val start = runCatching { LocalDate.parse(startDate) }.getOrNull()
-            ?: return "La fecha de inicio debe usar el formato AAAA-MM-DD."
-        if (endDate != null) {
-            val end = runCatching { LocalDate.parse(endDate) }.getOrNull()
-                ?: return "La fecha final debe usar el formato AAAA-MM-DD."
-            if (end.isBefore(start)) return "La fecha final no puede ser anterior a la fecha de inicio."
         }
         return null
     }
@@ -120,7 +147,7 @@ object MedicationSchedulePolicy {
     }
 
     fun nextOccurrence(medication: Medication, timeText: String, afterMillis: Long, zone: ZoneId): Long? {
-        if (!medication.isActive || medication.isDeleted || !timePattern.matches(timeText)) return null
+        if (!medication.isActive || !medication.remindersEnabled || medication.isDeleted || !timePattern.matches(timeText)) return null
         val start = runCatching { LocalDate.parse(medication.startDate) }.getOrNull() ?: return null
         val end = medication.endDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: if (medication.endDate == null) null else return null
         val intervalDays = frequencyIntervalDays(medication.frequency) ?: 1

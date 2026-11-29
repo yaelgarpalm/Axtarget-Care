@@ -6,6 +6,28 @@ import org.junit.Test
 
 class MedicationLabelParserTest {
     @Test
+    fun readsSeparatedNamesAndStrengthsAndDoesNotTurnStrengthIntoDose() {
+        val result = MedicationLabelParser.readDocument(
+            listOf(
+                "RECETA MÉDICA",
+                "Marcaejemplo",
+                "20 mg",
+                "1 tableta cada 12 horas",
+                "Losartán 50 mg cada 24 horas",
+                "Notas:",
+                "1. Revisar tolerancia en la siguiente consulta.",
+                "2. Llevar la caja de Losartán 50 mg.",
+            ).map { OcrLine(it) },
+            MedicationDocument.PRESCRIPTION,
+        )
+        assertEquals(listOf("Marcaejemplo", "Losartán"), result.entries.map { it.name })
+        assertEquals(listOf("20 mg", "50 mg"), result.entries.map { it.presentation })
+        assertEquals(listOf("1 tableta", ""), result.entries.map { it.dose })
+        assertEquals(listOf("Cada 12 horas", "Cada 24 horas"), result.entries.map { it.frequency })
+        assertTrue(result.notes.contains("Llevar la caja de Losartán 50 mg."))
+    }
+
+    @Test
     fun readsAllPrescriptionEntriesWithoutMovingDosesOrNotesBetweenThem() {
         val result = MedicationLabelParser.readDocument(
             listOf(

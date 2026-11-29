@@ -31,12 +31,14 @@ internal object RemoteSnapshot {
                 ?: error("Registro remoto inválido; se conserva la copia local.")
         }
 
-    fun <M, I> download(
-        medications: () -> List<M>, intakes: () -> List<I>, apply: (List<M>, List<I>) -> Unit,
+    fun <M, I, P> download(
+        medications: () -> List<M>, intakes: () -> List<I>, prescriptions: () -> List<P>,
+        apply: (List<M>, List<I>, List<P>) -> Unit,
     ) {
         val medicationRows = medications()
         val intakeRows = intakes()
-        apply(medicationRows, intakeRows)
+        val prescriptionRows = prescriptions()
+        apply(medicationRows, intakeRows, prescriptionRows)
     }
 }
 

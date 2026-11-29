@@ -376,9 +376,29 @@ class SupabaseBackend(
     }
 
     fun medicationRecords(ownerUserId: String): JSONArray = paginatedSnapshot(
-        "/rest/v1/medications?select=id,owner_user_id,name,prescribed_dose,presentation,frequency,schedule_times,start_date,end_date,instructions,is_active,share_with_caregiver,is_deleted,created_at,updated_at" +
+        "/rest/v1/medications?select=id,owner_user_id,name,prescribed_dose,presentation,frequency,schedule_times,start_date,end_date,instructions,is_active,share_with_caregiver,is_deleted,created_at,updated_at,active_ingredient,concentration,pharmaceutical_form,administration_route,amount_per_dose,ingestion_instructions,current_stock,minimum_stock_alert,prescription_id,reminders_enabled" +
             "&owner_user_id=eq." + encode(ownerUserId),
     )
+
+    fun prescriptionRecords(ownerUserId: String): JSONArray = paginatedSnapshot(
+        "/rest/v1/prescriptions?select=id,owner_user_id,title_diagnosis,doctor_name,issue_date,validity_days,general_notes,created_at,updated_at" +
+            "&owner_user_id=eq." + encode(ownerUserId),
+    )
+
+    fun upsertPrescription(record: MedicationPrescription) {
+        val body = JSONObject()
+            .put("id", record.id)
+            .put("owner_user_id", record.ownerUserId)
+            .put("title_diagnosis", record.titleDiagnosis)
+            .put("doctor_name", record.doctorName)
+            .put("issue_date", record.issueDate)
+            .put("validity_days", record.validityDays ?: JSONObject.NULL)
+            .put("general_notes", record.generalNotes)
+            .put("created_at", isoTime(record.createdAtMillis))
+            .put("updated_at", isoTime(record.updatedAtMillis))
+        request("POST", "/rest/v1/prescriptions?on_conflict=id", body, true,
+            prefer = "resolution=merge-duplicates,return=minimal")
+    }
 
     fun upsertMedication(record: Medication) {
         val body = JSONObject()
@@ -397,6 +417,16 @@ class SupabaseBackend(
             .put("is_deleted", record.isDeleted)
             .put("created_at", isoTime(record.createdAtMillis))
             .put("updated_at", isoTime(record.updatedAtMillis))
+            .put("active_ingredient", record.activeIngredient)
+            .put("concentration", record.concentration)
+            .put("pharmaceutical_form", record.pharmaceuticalForm)
+            .put("administration_route", record.administrationRoute)
+            .put("amount_per_dose", record.amountPerDose)
+            .put("ingestion_instructions", record.ingestionInstructions)
+            .put("current_stock", record.currentStock ?: JSONObject.NULL)
+            .put("minimum_stock_alert", record.minimumStockAlert ?: JSONObject.NULL)
+            .put("prescription_id", record.prescriptionId ?: JSONObject.NULL)
+            .put("reminders_enabled", record.remindersEnabled)
         request(
             "POST", "/rest/v1/medications?on_conflict=id", body, true,
             prefer = "resolution=merge-duplicates,return=minimal",

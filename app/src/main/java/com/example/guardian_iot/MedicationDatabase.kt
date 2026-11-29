@@ -9,7 +9,7 @@ import java.time.Instant
 
 /** Private, durable store for prescriptions, scheduled instances, and their sync outbox. */
 class MedicationDatabase(context: Context, databaseName: String = "tzinda_medications.db") : SQLiteOpenHelper(
-    AccountStorage.capture(context), databaseName, null, 2,
+    AccountStorage.capture(context), databaseName, null, 3,
 ) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("""CREATE TABLE medications (
@@ -18,9 +18,20 @@ class MedicationDatabase(context: Context, databaseName: String = "tzinda_medica
             start_date TEXT NOT NULL, end_date TEXT, instructions TEXT NOT NULL DEFAULT '',
             is_active INTEGER NOT NULL DEFAULT 1, share_with_caregiver INTEGER NOT NULL DEFAULT 0, is_deleted INTEGER NOT NULL DEFAULT 0,
             created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
-            sync_state TEXT NOT NULL DEFAULT 'pending', retry_count INTEGER NOT NULL DEFAULT 0
+            sync_state TEXT NOT NULL DEFAULT 'pending', retry_count INTEGER NOT NULL DEFAULT 0,
+            active_ingredient TEXT NOT NULL DEFAULT '', concentration TEXT NOT NULL DEFAULT '',
+            pharmaceutical_form TEXT NOT NULL DEFAULT '', administration_route TEXT NOT NULL DEFAULT '',
+            amount_per_dose TEXT NOT NULL DEFAULT '', ingestion_instructions TEXT NOT NULL DEFAULT '',
+            current_stock INTEGER, minimum_stock_alert INTEGER, prescription_id TEXT,
+            reminders_enabled INTEGER NOT NULL DEFAULT 1
         )""".trimIndent())
         db.execSQL("CREATE INDEX medications_owner_active_idx ON medications(owner_user_id, is_deleted, is_active, updated_at)")
+        db.execSQL("""CREATE TABLE prescriptions (
+            id TEXT PRIMARY KEY NOT NULL, owner_user_id TEXT NOT NULL, title_diagnosis TEXT NOT NULL DEFAULT '',
+            doctor_name TEXT NOT NULL DEFAULT '', issue_date TEXT NOT NULL, validity_days INTEGER,
+            attachment_uri TEXT, general_notes TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
+            sync_state TEXT NOT NULL DEFAULT 'pending', retry_count INTEGER NOT NULL DEFAULT 0
+        )""".trimIndent())
         db.execSQL("""CREATE TABLE medication_intakes (
             id TEXT PRIMARY KEY NOT NULL, medication_id TEXT NOT NULL, owner_user_id TEXT NOT NULL,
             schedule_instance_id TEXT NOT NULL, scheduled_at INTEGER NOT NULL, action_at INTEGER,
@@ -40,6 +51,21 @@ class MedicationDatabase(context: Context, databaseName: String = "tzinda_medica
             // Trazabilidad de quién confirmó cada toma (persona protegida o cuidador vinculado).
             db.execSQL("ALTER TABLE medication_intakes ADD COLUMN actor_user_id TEXT")
         }
+        if (oldVersion < 3) {
+            listOf(
+                "active_ingredient TEXT NOT NULL DEFAULT ''", "concentration TEXT NOT NULL DEFAULT ''",
+                "pharmaceutical_form TEXT NOT NULL DEFAULT ''", "administration_route TEXT NOT NULL DEFAULT ''",
+                "amount_per_dose TEXT NOT NULL DEFAULT ''", "ingestion_instructions TEXT NOT NULL DEFAULT ''",
+                "current_stock INTEGER", "minimum_stock_alert INTEGER", "prescription_id TEXT",
+                "reminders_enabled INTEGER NOT NULL DEFAULT 1",
+            ).forEach { db.execSQL("ALTER TABLE medications ADD COLUMN $it") }
+            db.execSQL("""CREATE TABLE prescriptions (
+                id TEXT PRIMARY KEY NOT NULL, owner_user_id TEXT NOT NULL, title_diagnosis TEXT NOT NULL DEFAULT '',
+                doctor_name TEXT NOT NULL DEFAULT '', issue_date TEXT NOT NULL, validity_days INTEGER,
+                attachment_uri TEXT, general_notes TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
+                sync_state TEXT NOT NULL DEFAULT 'pending', retry_count INTEGER NOT NULL DEFAULT 0
+            )""".trimIndent())
+        }
     }
 
     @Synchronized
@@ -47,6 +73,44 @@ class MedicationDatabase(context: Context, databaseName: String = "tzinda_medica
         val row = medication.copy(updatedAtMillis = System.currentTimeMillis(), syncState = "pending")
         writableDatabase.insertWithOnConflict("medications", null, row.values(), SQLiteDatabase.CONFLICT_REPLACE)
         return row
+    }
+
+    @Synchronized
+    fun savePrescription(prescription: MedicationPrescription): MedicationPrescription {
+        val row = prescription.copy(updatedAtMillis = System.currentTimeMillis(), syncState = "pending")
+        writableDatabase.insertWithOnConflict("prescriptions", null, row.values(), SQLiteDatabase.CONFLICT_REPLACE)
+        return row
+    }
+
+    @Synchronized
+    fun getPrescription(ownerId: String, prescriptionId: String): MedicationPrescription? = readableDatabase.rawQuery(
+        "SELECT * FROM prescriptions WHERE owner_user_id=? AND id=? LIMIT 1", arrayOf(ownerId, prescriptionId),
+    ).use { if (it.moveToFirst()) it.prescription() else null }
+
+    @Synchronized
+    fun pendingPrescriptions(ownerId: String, limit: Int = 100): List<MedicationPrescription> = readableDatabase.rawQuery(
+        "SELECT * FROM prescriptions WHERE owner_user_id=? AND sync_state='pending' AND retry_count<8 ORDER BY updated_at ASC LIMIT ?",
+        arrayOf(ownerId, limit.toString()),
+    ).use { cursor -> buildList { while (cursor.moveToNext()) add(cursor.prescription()) } }
+
+    @Synchronized
+    fun markPrescriptionSynced(id: String, updatedAtMillis: Long) {
+        writableDatabase.update("prescriptions", ContentValues().apply {
+            put("sync_state", "synced"); put("retry_count", 0); put("updated_at", updatedAtMillis)
+        }, "id=? AND updated_at=? AND sync_state='pending'", arrayOf(id, updatedAtMillis.toString()))
+    }
+
+    @Synchronized
+    fun failPrescription(id: String) = writableDatabase.execSQL(
+        "UPDATE prescriptions SET retry_count=retry_count+1, sync_state=CASE WHEN retry_count+1>=8 THEN 'failed' ELSE 'pending' END WHERE id=?", arrayOf(id),
+    )
+
+    @Synchronized
+    fun mergeRemotePrescription(remote: MedicationPrescription) {
+        val local = getPrescription(remote.ownerUserId, remote.id)
+        if (local != null && (local.syncState == "pending" || local.syncState == "failed" || local.updatedAtMillis >= remote.updatedAtMillis)) return
+        writableDatabase.insertWithOnConflict("prescriptions", null,
+            remote.copy(attachmentUri = local?.attachmentUri, syncState = "synced").values(), SQLiteDatabase.CONFLICT_REPLACE)
     }
 
     @Synchronized
@@ -169,10 +233,14 @@ class MedicationDatabase(context: Context, databaseName: String = "tzinda_medica
 
     /** Both validated collections commit together, or the previous snapshot remains intact. */
     @Synchronized
-    fun applyRemoteSnapshot(ownerId: String, medications: List<Medication>, intakes: List<MedicationIntake>, prune: Boolean) {
+    fun applyRemoteSnapshot(
+        ownerId: String, medications: List<Medication>, intakes: List<MedicationIntake>, prune: Boolean,
+        prescriptions: List<MedicationPrescription> = emptyList(),
+    ) {
         val db = writableDatabase
         db.beginTransaction()
         try {
+            prescriptions.forEach(::mergeRemotePrescription)
             medications.forEach(::mergeRemoteMedication)
             intakes.forEach(::mergeRemoteIntake)
             if (prune) pruneRemoteSnapshot(ownerId, medications.map { it.id }.toSet(), intakes.map { it.id }.toSet())
@@ -268,6 +336,7 @@ class MedicationDatabase(context: Context, databaseName: String = "tzinda_medica
         try {
             db.execSQL("UPDATE medications SET retry_count=0, sync_state='pending' WHERE sync_state='failed'")
             db.execSQL("UPDATE medication_intakes SET retry_count=0, sync_state='pending' WHERE sync_state='failed'")
+            db.execSQL("UPDATE prescriptions SET retry_count=0, sync_state='pending' WHERE sync_state='failed'")
             db.setTransactionSuccessful()
         } finally { db.endTransaction() }
     }
@@ -275,16 +344,18 @@ class MedicationDatabase(context: Context, databaseName: String = "tzinda_medica
     @Synchronized
     fun syncPendingCount(ownerId: String): Int = readableDatabase.rawQuery(
         "SELECT (SELECT COUNT(*) FROM medications WHERE owner_user_id=? AND sync_state IN ('pending','failed')) + " +
-            "(SELECT COUNT(*) FROM medication_intakes WHERE owner_user_id=? AND sync_state IN ('pending','failed'))",
-        arrayOf(ownerId, ownerId),
+            "(SELECT COUNT(*) FROM medication_intakes WHERE owner_user_id=? AND sync_state IN ('pending','failed')) + " +
+            "(SELECT COUNT(*) FROM prescriptions WHERE owner_user_id=? AND sync_state IN ('pending','failed'))",
+        arrayOf(ownerId, ownerId, ownerId),
     ).use { if (it.moveToFirst()) it.getInt(0) else 0 }
 
     @Synchronized
     fun syncState(ownerId: String): SyncStateSummary {
         fun count(state: String): Int = readableDatabase.rawQuery(
             "SELECT (SELECT COUNT(*) FROM medications WHERE owner_user_id=? AND sync_state=?) + " +
-                "(SELECT COUNT(*) FROM medication_intakes WHERE owner_user_id=? AND sync_state=?)",
-            arrayOf(ownerId, state, ownerId, state),
+                "(SELECT COUNT(*) FROM medication_intakes WHERE owner_user_id=? AND sync_state=?) + " +
+                "(SELECT COUNT(*) FROM prescriptions WHERE owner_user_id=? AND sync_state=?)",
+            arrayOf(ownerId, state, ownerId, state, ownerId, state),
         ).use { if (it.moveToFirst()) it.getInt(0) else 0 }
         return SyncStateSummary(count("pending"), count("failed"))
     }
@@ -293,11 +364,13 @@ class MedicationDatabase(context: Context, databaseName: String = "tzinda_medica
     @Synchronized
     fun retryablePendingCount(ownerId: String): Int = readableDatabase.rawQuery(
         "SELECT (SELECT COUNT(*) FROM medications WHERE owner_user_id=? AND sync_state='pending' AND retry_count<8) + " +
-            "(SELECT COUNT(*) FROM medication_intakes WHERE owner_user_id=? AND sync_state='pending' AND retry_count<8)",
-        arrayOf(ownerId, ownerId),
+            "(SELECT COUNT(*) FROM medication_intakes WHERE owner_user_id=? AND sync_state='pending' AND retry_count<8) + " +
+            "(SELECT COUNT(*) FROM prescriptions WHERE owner_user_id=? AND sync_state='pending' AND retry_count<8)",
+        arrayOf(ownerId, ownerId, ownerId),
     ).use { if (it.moveToFirst()) it.getInt(0) else 0 }
 
     private fun ContentValues.putNullable(key: String, value: String?) { if (value == null) putNull(key) else put(key, value) }
+    private fun ContentValues.putNullable(key: String, value: Int?) { if (value == null) putNull(key) else put(key, value) }
 
     private fun medicationValues(row: Medication) = ContentValues().apply {
         put("id", row.id); put("owner_user_id", row.ownerUserId); put("name", row.name); put("prescribed_dose", row.prescribedDose)
@@ -307,6 +380,11 @@ class MedicationDatabase(context: Context, databaseName: String = "tzinda_medica
         put("share_with_caregiver", if (row.shareWithCaregiver) 1 else 0)
         put("is_deleted", if (row.isDeleted) 1 else 0); put("created_at", row.createdAtMillis); put("updated_at", row.updatedAtMillis)
         put("sync_state", row.syncState)
+        put("active_ingredient", row.activeIngredient); put("concentration", row.concentration)
+        put("pharmaceutical_form", row.pharmaceuticalForm); put("administration_route", row.administrationRoute)
+        put("amount_per_dose", row.amountPerDose); put("ingestion_instructions", row.ingestionInstructions)
+        putNullable("current_stock", row.currentStock); putNullable("minimum_stock_alert", row.minimumStockAlert)
+        putNullable("prescription_id", row.prescriptionId); put("reminders_enabled", if (row.remindersEnabled) 1 else 0)
     }
     private fun Medication.values() = medicationValues(this)
 
@@ -323,8 +401,35 @@ class MedicationDatabase(context: Context, databaseName: String = "tzinda_medica
             shareWithCaregiver = getInt(getColumnIndexOrThrow("share_with_caregiver")) != 0,
             isDeleted = getInt(getColumnIndexOrThrow("is_deleted")) != 0, createdAtMillis = getLong(getColumnIndexOrThrow("created_at")),
             updatedAtMillis = getLong(getColumnIndexOrThrow("updated_at")), syncState = getString(getColumnIndexOrThrow("sync_state")),
+            activeIngredient = getString(getColumnIndexOrThrow("active_ingredient")),
+            concentration = getString(getColumnIndexOrThrow("concentration")),
+            pharmaceuticalForm = getString(getColumnIndexOrThrow("pharmaceutical_form")),
+            administrationRoute = getString(getColumnIndexOrThrow("administration_route")),
+            amountPerDose = getString(getColumnIndexOrThrow("amount_per_dose")),
+            ingestionInstructions = getString(getColumnIndexOrThrow("ingestion_instructions")),
+            currentStock = if (isNull(getColumnIndexOrThrow("current_stock"))) null else getInt(getColumnIndexOrThrow("current_stock")),
+            minimumStockAlert = if (isNull(getColumnIndexOrThrow("minimum_stock_alert"))) null else getInt(getColumnIndexOrThrow("minimum_stock_alert")),
+            prescriptionId = getString(getColumnIndexOrThrow("prescription_id"))?.takeIf(String::isNotBlank),
+            remindersEnabled = getInt(getColumnIndexOrThrow("reminders_enabled")) != 0,
         )
     }
+
+    private fun MedicationPrescription.values() = ContentValues().apply {
+        put("id", id); put("owner_user_id", ownerUserId); put("title_diagnosis", titleDiagnosis)
+        put("doctor_name", doctorName); put("issue_date", issueDate); putNullable("validity_days", validityDays)
+        putNullable("attachment_uri", attachmentUri); put("general_notes", generalNotes)
+        put("created_at", createdAtMillis); put("updated_at", updatedAtMillis); put("sync_state", syncState)
+    }
+
+    private fun android.database.Cursor.prescription() = MedicationPrescription(
+        id = getString(getColumnIndexOrThrow("id")), ownerUserId = getString(getColumnIndexOrThrow("owner_user_id")),
+        titleDiagnosis = getString(getColumnIndexOrThrow("title_diagnosis")), doctorName = getString(getColumnIndexOrThrow("doctor_name")),
+        issueDate = getString(getColumnIndexOrThrow("issue_date")),
+        validityDays = if (isNull(getColumnIndexOrThrow("validity_days"))) null else getInt(getColumnIndexOrThrow("validity_days")),
+        attachmentUri = getString(getColumnIndexOrThrow("attachment_uri")), generalNotes = getString(getColumnIndexOrThrow("general_notes")),
+        createdAtMillis = getLong(getColumnIndexOrThrow("created_at")), updatedAtMillis = getLong(getColumnIndexOrThrow("updated_at")),
+        syncState = getString(getColumnIndexOrThrow("sync_state")),
+    )
 
     private fun MedicationIntake.values() = ContentValues().apply {
         put("id", id); put("medication_id", medicationId); put("owner_user_id", ownerUserId); put("schedule_instance_id", scheduleInstanceId)

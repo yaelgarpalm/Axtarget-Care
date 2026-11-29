@@ -23,7 +23,7 @@ object MedicationReminderScheduler {
         val database = MedicationDatabase.getInstance(context)
         val zone = ZoneId.systemDefault()
         val today = LocalDate.now(zone)
-        database.medications(ownerId).filter { it.isActive && !it.isDeleted }.forEach { medication ->
+        database.medications(ownerId).filter { it.isActive && it.remindersEnabled && !it.isDeleted }.forEach { medication ->
             val start = runCatching { LocalDate.parse(medication.startDate) }.getOrNull()
             val end = medication.endDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
             val interval = MedicationSchedulePolicy.frequencyIntervalDays(medication.frequency) ?: 1
@@ -43,13 +43,13 @@ object MedicationReminderScheduler {
     }
 
     fun scheduleMedication(context: Context, medication: Medication) {
-        if (!canRemind(context, medication.ownerUserId) || !medication.isActive || medication.isDeleted) return
+        if (!canRemind(context, medication.ownerUserId) || !medication.isActive || !medication.remindersEnabled || medication.isDeleted) return
         val now = System.currentTimeMillis()
         medication.scheduleTimes.forEach { time -> scheduleSlotAfter(context, medication, time, now) }
     }
 
     fun scheduleSlotAfter(context: Context, medication: Medication, time: String, afterMillis: Long): Long? {
-        if (!canRemind(context, medication.ownerUserId) || !medication.isActive || medication.isDeleted) return null
+        if (!canRemind(context, medication.ownerUserId) || !medication.isActive || !medication.remindersEnabled || medication.isDeleted) return null
         val next = MedicationSchedulePolicy.nextOccurrence(medication, time, afterMillis, ZoneId.systemDefault()) ?: return null
         val intake = MedicationDatabase.getInstance(context).ensureIntake(medication, next)
         setAlarm(context, medication, time, intake.id, next)

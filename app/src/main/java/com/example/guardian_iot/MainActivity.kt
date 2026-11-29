@@ -208,11 +208,13 @@ class MainActivity : ComponentActivity() {
     }
     private class MedicationScan(
         val document: MedicationDocument,
-        val mode: MedicationScanMode,
         val onResult: (MedicationScanResult?, String?) -> Unit,
         var photo: File? = null,
+        var progress: AlertDialog? = null,
+        var cancelRead: (() -> Unit)? = null,
     )
     private var medicationScan: MedicationScan? = null
+    private var pendingPrescriptionAttachment: ((Uri?) -> Unit)? = null
     private val medicationCameraLauncher = registerForActivityResult(
         // La app de cámara escribe en el archivo temporal: sin estos permisos el envío falla en
         // varios fabricantes aunque el FileProvider ya esté configurado.
@@ -241,11 +243,17 @@ class MainActivity : ComponentActivity() {
             if (uri == null) finishMedicationScan(scan, null, null) else readMedicationLabel(scan, uri)
         }
     }
+    private val prescriptionAttachmentLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val callback = pendingPrescriptionAttachment
+        pendingPrescriptionAttachment = null
+        if (uri != null) runCatching {
+            contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        callback?.invoke(uri)
+    }
     private val medicationLabelScanner = object : MedicationLabelScanner {
-        override val cloudAvailable: Boolean get() = NvidiaMedicationLabelReader.isAvailable(this@MainActivity)
-
-        override fun takePhoto(document: MedicationDocument, mode: MedicationScanMode, onResult: (MedicationScanResult?, String?) -> Unit) {
-            val scan = startMedicationScan(document, mode, onResult) ?: return
+        override fun takePhoto(document: MedicationDocument, onResult: (MedicationScanResult?, String?) -> Unit) {
+            val scan = startMedicationScan(document, onResult) ?: return
             if (!has(Manifest.permission.CAMERA)) {
                 runCatching { requestPermissions(arrayOf(Manifest.permission.CAMERA), REQUEST_MEDICATION_SCAN) }
                     .onFailure { finishMedicationScan(scan, null, "Autoriza la cámara desde Ajustes o elige una imagen de la galería.") }
@@ -254,8 +262,8 @@ class MainActivity : ComponentActivity() {
             launchMedicationCamera(scan)
         }
 
-        override fun pickFromGallery(document: MedicationDocument, mode: MedicationScanMode, onResult: (MedicationScanResult?, String?) -> Unit) {
-            val scan = startMedicationScan(document, mode, onResult) ?: return
+        override fun pickFromGallery(document: MedicationDocument, onResult: (MedicationScanResult?, String?) -> Unit) {
+            val scan = startMedicationScan(document, onResult) ?: return
             runCatching {
                 medicationGalleryLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
             }.onFailure {
@@ -455,6 +463,7 @@ class MainActivity : ComponentActivity() {
         super.onPause()
     }
     override fun onDestroy() {
+        medicationScan?.let { finishMedicationScan(it, null, null, notify = false) }
         networkCallback?.let { callback ->
             runCatching { (getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager).unregisterNetworkCallback(callback) }
         }
@@ -1310,7 +1319,12 @@ class MainActivity : ComponentActivity() {
                 val isLinkedCaregiver = isCaregiver && store.prefs.getString("caregiver_link_id", "").orEmpty().isNotBlank() && linkedOwner.isNotBlank()
                 val ownerId = if (isCaregiver) linkedOwner.takeIf { isLinkedCaregiver }.orEmpty() else medicationRepository.currentOwnerScope()
                 val currentUserId = sessions.read()?.userId.orEmpty()
-                MedicationModuleUi(this, medicationRepository, ownerId, isCaregiver, dark, sessions.read() != null, currentUserId, medicationLabelScanner) {
+                MedicationModuleUi(this, medicationRepository, ownerId, isCaregiver, dark, sessions.read() != null,
+                    currentUserId, medicationLabelScanner, pickPrescriptionAttachment = { onPicked ->
+                        pendingPrescriptionAttachment = onPicked
+                        runCatching { prescriptionAttachmentLauncher.launch(arrayOf("image/*", "application/pdf")) }
+                            .onFailure { pendingPrescriptionAttachment = null; onPicked(null) }
+                    }) {
                     selectTab(primaryTabOr(medicationReturnTab))
                 }.render(body)
             }
@@ -1534,7 +1548,7 @@ class MainActivity : ComponentActivity() {
 
     private fun showPrivacyNotice(manageAccount: Boolean = false) {
         val dialog = AlertDialog.Builder(this).setTitle("Privacidad y uso de AxTarget Care")
-            .setMessage("Si continúas con Google, Supabase valida el token de identidad y utiliza tu identificador, correo y perfil básico para reconocer o crear tu cuenta.\n\nAl iniciar sesión, Supabase puede almacenar tu nombre y rol, contactos de confianza con teléfono, eventos de caída y estados técnicos de SMS/llamada, lecturas válidas de pulso/SpO₂ del UNO Q y la ubicación en vivo cuando la autorizas y el monitoreo está activo.\n\nSi registras medicamentos, el nombre, dosis indicada, presentación, horarios, instrucciones e historial de tomas se guardan en este teléfono y se sincronizan con Supabase. Cada medicamento permanece privado hasta que actives “Compartir con mi cuidador/a”; solo una cuenta con vínculo activo podrá consultarlo. El cuidador vinculado puede registrar tomas compartidas; no puede editar el medicamento ni sus horarios. Puedes retirar el permiso de compartir editando el registro. AxTarget Care no recomienda ni modifica dosis. Al escanear una caja o receta puedes elegir procesar la foto en el teléfono sin enviarla. Si eliges la lectura en la nube con sesión iniciada, la foto pasa por Supabase y NVIDIA para extraer texto; AxTarget Care no la almacena y vuelve a la lectura local si falla la nube.\n\nEl domicilio, fecha de nacimiento, video y muestras crudas de movimiento no se sincronizan. Las funciones locales siguen disponibles sin Internet. AxTarget Care es experimental y no sustituye servicios de emergencia ni atención médica. Puedes cerrar sesión o solicitar la eliminación de la cuenta y los datos remotos desde Ajustes.")
+            .setMessage("Si continúas con Google, Supabase valida el token de identidad y utiliza tu identificador, correo y perfil básico para reconocer o crear tu cuenta.\n\nAl iniciar sesión, Supabase puede almacenar tu nombre y rol, contactos de confianza con teléfono, eventos de caída y estados técnicos de SMS/llamada, lecturas válidas de pulso/SpO₂ del UNO Q y la ubicación en vivo cuando la autorizas y el monitoreo está activo.\n\nSi registras medicamentos, el nombre, dosis indicada, presentación, horarios, instrucciones e historial de tomas se guardan en este teléfono y se sincronizan con Supabase. Cada medicamento permanece privado hasta que actives “Compartir con mi cuidador/a”; solo una cuenta con vínculo activo podrá consultarlo. El cuidador vinculado puede registrar tomas compartidas; no puede editar el medicamento ni sus horarios. Puedes retirar el permiso de compartir editando el registro. AxTarget Care no recomienda ni modifica dosis. Al escanear un envase o una receta, la app lee la imagen en este teléfono. La foto no se envía al servidor.\n\nEl domicilio, fecha de nacimiento, video y muestras crudas de movimiento no se sincronizan. Las funciones locales siguen disponibles sin Internet. AxTarget Care es experimental y no sustituye servicios de emergencia ni atención médica. Puedes cerrar sesión o solicitar la eliminación de la cuenta y los datos remotos desde Ajustes.")
             .setPositiveButton("Entendido", null)
             .setNegativeButton("Política en línea") { _, _ ->
                 val policy = Uri.parse("https://axtarget-care.vercel.app/privacidad")
@@ -5676,14 +5690,13 @@ class MainActivity : ComponentActivity() {
     private fun stopLocation() { handler.removeCallbacks(locationTimeout); locationListener?.let { runCatching { (getSystemService(LOCATION_SERVICE) as LocationManager).removeUpdates(it) } }; locationListener = null }
     private fun startMedicationScan(
         document: MedicationDocument,
-        mode: MedicationScanMode,
         onResult: (MedicationScanResult?, String?) -> Unit,
     ): MedicationScan? {
         if (medicationScan != null) {
             toast("Espera a que termine la lectura de la imagen.")
             return null
         }
-        return MedicationScan(document, mode, onResult).also { medicationScan = it }
+        return MedicationScan(document, onResult).also { medicationScan = it }
     }
 
     private fun launchMedicationCamera(scan: MedicationScan) {
@@ -5704,32 +5717,31 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun finishMedicationScan(scan: MedicationScan, result: MedicationScanResult?, error: String?) {
-        scan.photo?.delete()
+    private fun finishMedicationScan(scan: MedicationScan, result: MedicationScanResult?, error: String?, notify: Boolean = true) {
         if (medicationScan !== scan) return
         medicationScan = null
-        if (!isFinishing && !isDestroyed) scan.onResult(result, error)
+        scan.cancelRead?.invoke()
+        scan.cancelRead = null
+        scan.progress?.dismiss()
+        scan.progress = null
+        scan.photo?.delete()
+        if (notify && !isFinishing && !isDestroyed) scan.onResult(result, error)
     }
 
     private fun readMedicationLabel(scan: MedicationScan, uri: Uri) {
-        fun readOnDevice(previousError: String? = null) {
-            toast("Leyendo la imagen…")
-            MedicationLabelReader.read(this, uri, scan.document) { result, error ->
-                finishMedicationScan(scan, result, error ?: previousError.takeIf { result == null })
-            }
+        val progressBar = ProgressBar(this).apply { contentDescription = "Leyendo texto" }
+        val progressContent = FrameLayout(this).apply {
+            addView(progressBar, FrameLayout.LayoutParams(dp(36), dp(36), Gravity.CENTER))
+            minimumHeight = dp(76)
         }
-        if (scan.mode == MedicationScanMode.DEVICE) {
-            readOnDevice()
-            return
-        }
-        toast("Leyendo la imagen en la nube…")
-        NvidiaMedicationLabelReader.read(this, uri, scan.document) { result, error ->
-            if (result != null && result.entries.isNotEmpty()) {
-                finishMedicationScan(scan, result, null)
-            } else {
-                toast(error ?: "La nube no identificó medicamentos. Se leerá la imagen en el teléfono.", true)
-                readOnDevice(error)
-            }
+        scan.progress = AlertDialog.Builder(this)
+            .setTitle(if (scan.document == MedicationDocument.PRESCRIPTION) "Leyendo receta" else "Leyendo envase")
+            .setView(progressContent)
+            .setNegativeButton("Cancelar") { _, _ -> finishMedicationScan(scan, null, null) }
+            .setOnCancelListener { finishMedicationScan(scan, null, null) }
+            .show()
+        scan.cancelRead = MedicationLabelReader.read(this, uri, scan.document) { result, error ->
+            finishMedicationScan(scan, result, error)
         }
     }
 

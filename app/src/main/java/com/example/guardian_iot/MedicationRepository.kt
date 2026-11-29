@@ -75,13 +75,32 @@ class MedicationRepository(
         isActive: Boolean = true,
         shareWithCaregiver: Boolean = false,
         existing: Medication? = null,
+        activeIngredient: String = existing?.activeIngredient.orEmpty(),
+        concentration: String = existing?.concentration.orEmpty(),
+        pharmaceuticalForm: String = existing?.pharmaceuticalForm.orEmpty(),
+        administrationRoute: String = existing?.administrationRoute.orEmpty(),
+        amountPerDose: String = existing?.amountPerDose.orEmpty(),
+        ingestionInstructions: String = existing?.ingestionInstructions.orEmpty(),
+        currentStock: Int? = existing?.currentStock,
+        minimumStockAlert: Int? = existing?.minimumStockAlert,
+        prescriptionId: String? = existing?.prescriptionId,
+        remindersEnabled: Boolean = existing?.remindersEnabled ?: true,
     ): Medication = synchronized(AccountStorage.lock) {
         check(canManageOwner(ownerId)) { "Solo puedes editar los medicamentos de tu propia cuenta en modo persona protegida." }
         check(existing == null || existing.ownerUserId == ownerId && database.getMedication(ownerId, existing.id) != null) {
             "El medicamento no pertenece a esta cuenta."
         }
-        MedicationSchedulePolicy.validate(name, dose, frequency, times, startDate, endDate)?.let { throw IllegalArgumentException(it) }
-        if (database.medications(ownerId).any { it.id != existing?.id && !it.isDeleted && it.isActive && it.name.equals(name.trim(), ignoreCase = true) && it.scheduleTimes == times.sorted() })
+        MedicationSchedulePolicy.validate(name, dose, frequency, times, startDate, endDate, remindersEnabled)?.let { throw IllegalArgumentException(it) }
+        if (presentation.length > 80 || activeIngredient.length > 120 || concentration.length > 80 ||
+            pharmaceuticalForm.length > 80 || administrationRoute.length > 80 || amountPerDose.length > 80 ||
+            ingestionInstructions.length > 500 || instructions.length > 500)
+            throw IllegalArgumentException("Revisa los detalles: uno de los campos supera la longitud permitida.")
+        if (currentStock != null && currentStock < 0 || minimumStockAlert != null && minimumStockAlert < 0)
+            throw IllegalArgumentException("Las existencias no pueden ser menores que cero.")
+        if (minimumStockAlert != null && currentStock == null)
+            throw IllegalArgumentException("Agrega las existencias actuales antes de definir una alerta mínima.")
+        if (database.medications(ownerId).any { it.id != existing?.id && !it.isDeleted && it.isActive &&
+                name.isNotBlank() && it.name.equals(name.trim(), ignoreCase = true) && it.scheduleTimes == times.sorted() && times.isNotEmpty() })
             throw IllegalArgumentException("Ya hay un medicamento activo con ese nombre y horario. Revisa la lista antes de agregar otro.")
         val normalizedTimes = times.distinct().sorted()
         val now = System.currentTimeMillis()
@@ -92,9 +111,30 @@ class MedicationRepository(
             startDate = startDate.trim(), endDate = endDate?.trim()?.takeIf(String::isNotBlank),
             instructions = instructions.trim().take(500), isActive = isActive, shareWithCaregiver = shareWithCaregiver,
             isDeleted = false, createdAtMillis = existing?.createdAtMillis ?: now, updatedAtMillis = now,
+            activeIngredient = activeIngredient.trim().take(120), concentration = concentration.trim().take(80),
+            pharmaceuticalForm = pharmaceuticalForm.trim().take(80), administrationRoute = administrationRoute.trim().take(80),
+            amountPerDose = amountPerDose.trim().take(80), ingestionInstructions = ingestionInstructions.trim().take(500),
+            currentStock = currentStock, minimumStockAlert = minimumStockAlert, prescriptionId = prescriptionId,
+            remindersEnabled = remindersEnabled,
         )
         existing?.let { database.cancelFutureIntakes(it.id, now) }
         return database.saveMedication(item)
+    }
+
+    fun savePrescription(prescription: MedicationPrescription): MedicationPrescription = synchronized(AccountStorage.lock) {
+        check(canManageOwner(prescription.ownerUserId)) { "Solo puedes guardar recetas de tu propia cuenta." }
+        check(prescription.titleDiagnosis.length <= 160 && prescription.doctorName.length <= 120 &&
+            prescription.generalNotes.length <= 2_000) { "Revisa los datos de la receta; hay texto demasiado largo." }
+        val issueDate = runCatching { java.time.LocalDate.parse(prescription.issueDate) }.getOrNull()
+            ?: throw IllegalArgumentException("Indica la fecha de emisión de la receta.")
+        if (prescription.validityDays != null && prescription.validityDays !in 1..3650)
+            throw IllegalArgumentException("La vigencia debe estar entre 1 y 3650 días.")
+        check(database.getPrescription(prescription.ownerUserId, prescription.id) == null ||
+            database.getPrescription(prescription.ownerUserId, prescription.id)?.ownerUserId == prescription.ownerUserId) {
+            "La receta no pertenece a esta cuenta."
+        }
+        check(!issueDate.isAfter(java.time.LocalDate.now().plusDays(1))) { "La fecha de emisión no puede ser futura." }
+        database.savePrescription(prescription)
     }
 
     fun deleteMedication(ownerId: String, medicationId: String): Medication? = synchronized(AccountStorage.lock) {
@@ -163,7 +203,21 @@ class MedicationRepository(
             // se marca su fallo y la corrida continúa con las demás.
             var pushFailure: BackendFailure? = null
             var missingRemoteTable = false
-            database.pendingMedications(ownerId).forEach { item ->
+            database.pendingPrescriptions(ownerId).forEach { prescription ->
+                try {
+                    backend.upsertPrescription(prescription)
+                    database.markPrescriptionSynced(prescription.id, prescription.updatedAtMillis)
+                } catch (failure: BackendFailure) {
+                    if (failure.status == 404) missingRemoteTable = true
+                    else {
+                        database.failPrescription(prescription.id)
+                        if (pushFailure == null) pushFailure = failure
+                    }
+                }
+            }
+            database.pendingMedications(ownerId).filter { item ->
+                item.prescriptionId == null || database.getPrescription(ownerId, item.prescriptionId)?.syncState == "synced"
+            }.forEach { item ->
                 try {
                     backend.upsertMedication(item)
                     database.markMedicationSynced(item.id, item.updatedAtMillis)
@@ -188,7 +242,7 @@ class MedicationRepository(
                 }
             }
             if (missingRemoteTable) {
-                android.util.Log.w("MedicationSync", "El proyecto Supabase no expone medications/medication_intakes; aplica la migración 20261024103000.")
+                android.util.Log.w("MedicationSync", "Falta aplicar la migración de recetas y medicamentos antes de sincronizar.")
                 throw BackendFailure(BackendFailure.Category.TEMPORARY, 404)
             }
             pushFailure?.let { throw it }
@@ -216,14 +270,16 @@ class MedicationRepository(
         RemoteSnapshot.download(
             medications = { RemoteSnapshot.parse(backend.medicationRecords(ownerId), ::parseMedication) },
             intakes = { RemoteSnapshot.parse(backend.medicationIntakeRecords(ownerId), ::parseIntake) },
-        ) { medications, intakes ->
+            prescriptions = { RemoteSnapshot.parse(backend.prescriptionRecords(ownerId), ::parsePrescription) },
+        ) { medications, intakes, prescriptions ->
             check(medications.all { it.ownerUserId == ownerId } && intakes.all { it.ownerUserId == ownerId }) {
                 "La respuesta no corresponde a la persona solicitada."
             }
+            check(prescriptions.all { it.ownerUserId == ownerId }) { "La receta descargada no corresponde a esta cuenta." }
             synchronized(AccountStorage.lock) {
                 if (!AccountStorage.isCurrent(app) || (readOnly && (!canReadSharedOwner(ownerId) ||
                         store.prefs.getString("caregiver_link_id", "") != linkId))) throw BackendFailure(BackendFailure.Category.SESSION)
-                database.applyRemoteSnapshot(ownerId, medications, intakes, prune = readOnly)
+                database.applyRemoteSnapshot(ownerId, medications, intakes, prune = readOnly, prescriptions = prescriptions)
             }
         }
         caregiverPushFailure?.let { throw it }
@@ -238,15 +294,39 @@ class MedicationRepository(
         val timeList = (0 until times.length()).map { times.optString(it).take(5) }.filter(String::isNotBlank)
         val id = row.optString("id")
         val owner = row.optString("owner_user_id")
-        if (id.isBlank() || owner.isBlank() || timeList.isEmpty()) return null
+        if (id.isBlank() || owner.isBlank()) return null
         Medication(
-            id = id, ownerUserId = owner, name = row.optString("name"), prescribedDose = row.optString("prescribed_dose"),
+            id = id, ownerUserId = owner, name = row.optString("name"),
+            prescribedDose = row.optString("prescribed_dose").takeUnless { it == "null" }.orEmpty(),
             presentation = row.optString("presentation"), frequency = row.optString("frequency"), scheduleTimes = timeList,
             startDate = row.optString("start_date"), endDate = row.optString("end_date").takeIf { !row.isNull("end_date") && it.isNotBlank() && it != "null" },
             instructions = row.optString("instructions"), isActive = row.optBoolean("is_active"),
             shareWithCaregiver = row.optBoolean("share_with_caregiver"), isDeleted = row.optBoolean("is_deleted"),
             createdAtMillis = row.optString("created_at").toEpochMillisOrNull() ?: System.currentTimeMillis(),
             updatedAtMillis = row.optString("updated_at").toEpochMillisOrNull() ?: System.currentTimeMillis(), syncState = "synced",
+            activeIngredient = row.optString("active_ingredient"), concentration = row.optString("concentration"),
+            pharmaceuticalForm = row.optString("pharmaceutical_form"), administrationRoute = row.optString("administration_route"),
+            amountPerDose = row.optString("amount_per_dose"), ingestionInstructions = row.optString("ingestion_instructions"),
+            currentStock = if (row.isNull("current_stock")) null else row.optInt("current_stock"),
+            minimumStockAlert = if (row.isNull("minimum_stock_alert")) null else row.optInt("minimum_stock_alert"),
+            prescriptionId = row.optString("prescription_id").takeIf { it.isNotBlank() && it != "null" },
+            remindersEnabled = row.optBoolean("reminders_enabled", true),
+        )
+    }.getOrNull()
+
+    private fun parsePrescription(row: JSONObject): MedicationPrescription? = runCatching {
+        val id = row.optString("id")
+        val owner = row.optString("owner_user_id")
+        val issueDate = row.optString("issue_date")
+        if (id.isBlank() || owner.isBlank() || issueDate.isBlank()) return null
+        MedicationPrescription(
+            id = id, ownerUserId = owner, titleDiagnosis = row.optString("title_diagnosis"),
+            doctorName = row.optString("doctor_name"), issueDate = issueDate,
+            validityDays = if (row.isNull("validity_days")) null else row.optInt("validity_days"),
+            generalNotes = row.optString("general_notes"),
+            createdAtMillis = row.optString("created_at").toEpochMillisOrNull() ?: System.currentTimeMillis(),
+            updatedAtMillis = row.optString("updated_at").toEpochMillisOrNull() ?: System.currentTimeMillis(),
+            syncState = "synced",
         )
     }.getOrNull()
 
