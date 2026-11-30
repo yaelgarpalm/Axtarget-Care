@@ -1,9 +1,9 @@
-TzindaApp - Lote 24: política de seguimientos extraída de MainActivity
+[marca anterior] - Lote 24: política de seguimientos extraída de MainActivity
 Fecha: 2026-11-03
-Rama: codex/auditoria-integral-tzinda
+Rama: codex/auditoria-integral-[marca anterior]
 
 Comando ejecutado:
-  .\gradlew.bat :app:testDebugUnitTest :app:connectedDebugAndroidTest -PtzindaAudit=true --no-daemon
+  .\gradlew.bat :app:testDebugUnitTest :app:connectedDebugAndroidTest -P[marca anterior]Audit=true --no-daemon
 
 Resultado: BUILD SUCCESSFUL (4m 32s; código de salida 0).
 Unitarias: 114; fallos: 0; errores: 0; omitidas: 0.

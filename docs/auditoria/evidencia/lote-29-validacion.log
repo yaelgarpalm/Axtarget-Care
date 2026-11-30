@@ -1,10 +1,10 @@
 Lote 29 - interfaz, navegación y accesibilidad
 Fecha: 2026-11-08 America/Mexico_City
-Rama: codex/auditoria-integral-tzinda
-APK: debug audit, applicationId com.guardian.tzindaapp.v2.audit, sin credenciales Supabase/NVIDIA.
+Rama: codex/auditoria-integral-[marca anterior]
+APK: debug audit, applicationId [identificador Android anterior], sin credenciales Supabase/NVIDIA.
 
 Comando Android:
-:app:testDebugUnitTest :app:connectedDebugAndroidTest -PtzindaAudit=true --no-daemon
+:app:testDebugUnitTest :app:connectedDebugAndroidTest -P[marca anterior]Audit=true --no-daemon
 Resultado: BUILD SUCCESSFUL en Medium_Phone_API_37.0 (AVD, API 37); 114 pruebas unitarias y 98 instrumentadas; 0 fallos, errores u omitidas.
 Nuevas verificaciones instrumentadas: selección de notificaciones al abrir Alertas, opción de signos vitales disponible, nombres accesibles únicos para los tres modos y título no duplicado en perfil.
 

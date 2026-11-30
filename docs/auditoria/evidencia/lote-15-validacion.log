@@ -1,5 +1,5 @@
 Fecha local: 2026-11-03
-Rama: codex/auditoria-integral-tzinda
+Rama: codex/auditoria-integral-[marca anterior]
 
 Cambios de historial: lectura paginada del historial app_event desde SQLite, índice incremental por fuente/fecha, páginas de 100 en actividad y cámara, resumen total y prueba instrumentada de 125 eventos sin duplicados.
 

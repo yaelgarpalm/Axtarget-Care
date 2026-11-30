@@ -43,16 +43,16 @@ Deno.serve(async (request: Request) => {
   const action = emailData?.email_action_type;
   if (!email || !emailData || !action) return json({ error: "invalid_hook_payload" }, 400);
 
-  let subject = "Aviso de seguridad de TzindaApp";
-  let text = "Se solicitó una acción de seguridad para tu cuenta de TzindaApp.";
-  let html = "<p>Se solicitó una acción de seguridad para tu cuenta de TzindaApp.</p>";
+  let subject = "Aviso de seguridad de AxTarget Care";
+  let text = "Se solicitó una acción de seguridad para tu cuenta de AxTarget Care.";
+  let html = "<p>Se solicitó una acción de seguridad para tu cuenta de AxTarget Care.</p>";
 
   if (action === "signup" || action === "magiclink") {
     const token = emailData.token?.trim();
     if (!token || !/^\d{6,8}$/.test(token)) return json({ error: "otp_unavailable" }, 502);
-    subject = "Tu código de verificación de TzindaApp";
-    text = `Tu código de verificación es: ${token}\n\nEscríbelo en TzindaApp para continuar. Si no solicitaste este código, ignora este correo.`;
-    html = `<div style="font-family:Arial,sans-serif;color:#1c1c15"><h2>Verifica tu correo en TzindaApp</h2><p>Escribe este código en la app para continuar:</p><p style="font-size:32px;font-weight:700;letter-spacing:8px">${token}</p><p>Si no solicitaste este código, ignora este correo.</p></div>`;
+    subject = "Tu código de verificación de AxTarget Care";
+    text = `Tu código de verificación es: ${token}\n\nEscríbelo en AxTarget Care para continuar. Si no solicitaste este código, ignora este correo.`;
+    html = `<div style="font-family:Arial,sans-serif;color:#1c1c15"><h2>Verifica tu correo en AxTarget Care</h2><p>Escribe este código en la app para continuar:</p><p style="font-size:32px;font-weight:700;letter-spacing:8px">${token}</p><p>Si no solicitaste este código, ignora este correo.</p></div>`;
   } else if (action === "recovery" || action === "invite" || action === "email_change") {
     const tokenHash = emailData.token_hash?.trim();
     if (!tokenHash) return json({ error: "verification_link_unavailable" }, 502);
@@ -61,9 +61,9 @@ Deno.serve(async (request: Request) => {
     verificationUrl.searchParams.set("type", action);
     if (emailData.redirect_to) verificationUrl.searchParams.set("redirect_to", emailData.redirect_to);
     const url = verificationUrl.toString();
-    subject = action === "recovery" ? "Restablece tu contraseña de TzindaApp" : "Confirma una acción de TzindaApp";
+    subject = action === "recovery" ? "Restablece tu contraseña de AxTarget Care" : "Confirma una acción de AxTarget Care";
     text = `Abre este enlace para continuar: ${url}\n\nSi no solicitaste esta acción, ignora este correo.`;
-    html = `<div style="font-family:Arial,sans-serif;color:#1c1c15"><h2>${subject}</h2><p><a href="${url}">Continuar en TzindaApp</a></p><p>Si no solicitaste esta acción, ignora este correo.</p></div>`;
+    html = `<div style="font-family:Arial,sans-serif;color:#1c1c15"><h2>${subject}</h2><p><a href="${url}">Continuar en AxTarget Care</a></p><p>Si no solicitaste esta acción, ignora este correo.</p></div>`;
   }
 
   let response: Response;
@@ -75,7 +75,7 @@ Deno.serve(async (request: Request) => {
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        from: { address: fromAddress, name: "TzindaApp" },
+        from: { address: fromAddress, name: "AxTarget Care" },
         to: [{ address: email }],
         content: { subject, text, html },
       }),

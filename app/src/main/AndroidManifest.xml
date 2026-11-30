@@ -42,13 +42,13 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="com.guardian.tzindaapp.v2" android:host="auth-callback" />
+                <data android:scheme="com.axtarget.care" android:host="auth-callback" />
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="tzinda" android:host="pair" />
+                <data android:scheme="axtarget" android:host="pair" />
             </intent-filter>
         </activity>
         <service android:name=".SupabaseSyncJobService" android:exported="false"

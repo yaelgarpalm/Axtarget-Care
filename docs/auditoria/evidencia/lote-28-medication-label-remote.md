@@ -6,7 +6,7 @@ Fecha: 3 de noviembre de 2026, zona America/Mexico_City.
 
 - `supabase_list_edge_functions`: el proyecto lista `delete-account` y `auth-email-hook`; no lista `medication-label`.
 - `supabase_get_edge_function(medication-label)`: `Function not found`.
-- SQL de solo lectura: `tzinda_private` no existe, `tzinda_private.medication_scan_limits` no existe y `public.reserve_medication_scan(uuid)` no existe.
+- SQL de solo lectura: `[marca anterior]_private` no existe, `[marca anterior]_private.medication_scan_limits` no existe y `public.reserve_medication_scan(uuid)` no existe.
 - Código del cliente llama `/functions/v1/medication-label`; por tanto la lectura en nube no está disponible en el proyecto conectado y depende del fallback local.
 - El repositorio sí contiene la función y `20261103063532_medication_scan_quota.sql`. La verificación local registrada incluye `node --test` 15/15, 17 assertions pgTAP de cuotas y 66 pruebas SQL de los tres archivos dirigidos.
 

@@ -1,6 +1,6 @@
-TzindaApp - Lote 14: autenticación API UNO Q (validación local final)
+[marca anterior] - Lote 14: autenticación API UNO Q (validación local final)
 Fecha: 2026-11-03
-Rama: codex/auditoria-integral-tzinda
+Rama: codex/auditoria-integral-[marca anterior]
 
 Suite UNO Q ejecutada en el host (sin conectar una placa):
   python -m unittest -v
@@ -12,7 +12,7 @@ el test para comprobar el rechazo 401 en encabezados antes del envío del
 cuerpo; `store_reading` sigue comprobándose como no invocado.
 
 Validación Android adicional:
-  .\gradlew.bat :app:testDebugUnitTest :app:connectedDebugAndroidTest -PtzindaAudit=true --no-daemon
+  .\gradlew.bat :app:testDebugUnitTest :app:connectedDebugAndroidTest -P[marca anterior]Audit=true --no-daemon
 Resultado: BUILD SUCCESSFUL; 111 unitarias y 93 instrumentadas, todas
 aprobadas en Medium_Phone_API_37.0 (AVD), API 37.
 

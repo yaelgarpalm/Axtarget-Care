@@ -22,9 +22,9 @@
         <item name="android:windowBackground">#07090D</item>
         <item name="android:colorBackground">#07090D</item>
         <item name="android:colorBackgroundFloating">#15181F</item>
-        <item name="android:alertDialogTheme">@style/TzindaDialogDark</item>
+        <item name="android:alertDialogTheme">@style/AxTargetDialogDark</item>
     </style>
-    <style name="TzindaDialogDark" parent="android:style/Theme.Material.Dialog.Alert">
+    <style name="AxTargetDialogDark" parent="android:style/Theme.Material.Dialog.Alert">
         <item name="android:colorAccent">#8FA9FF</item>
         <item name="android:colorBackgroundFloating">#15181F</item>
         <item name="android:textColorPrimary">#F4F5F9</item>

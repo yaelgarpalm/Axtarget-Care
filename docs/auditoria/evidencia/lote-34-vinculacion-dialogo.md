@@ -4,11 +4,11 @@ Fecha: 2026-11-10
 
 ## Cambio comprobado en código
 
-En `app/src/main/java/com/example/guardian_iot/MainActivity.kt`, `showPairingQr` conserva en pantalla el QR y el código aunque la consulta detecte que el vínculo ya se completó. En ese momento actualiza un mensaje persistente y detiene el sondeo. El diálogo no se cancela con Atrás ni tocando fuera; al pulsar **Listo** se cierra, elimina los sondeos programados y refresca la pantalla si el vínculo quedó confirmado.
+En `app/src/main/java/[paquete anterior]/MainActivity.kt`, `showPairingQr` conserva en pantalla el QR y el código aunque la consulta detecte que el vínculo ya se completó. En ese momento actualiza un mensaje persistente y detiene el sondeo. El diálogo no se cancela con Atrás ni tocando fuera; al pulsar **Listo** se cierra, elimina los sondeos programados y refresca la pantalla si el vínculo quedó confirmado.
 
 ## Validación ejecutada
 
-Comando: `:app:testDebugUnitTest :app:connectedDebugAndroidTest :app:assembleDebug -PtzindaAudit=true --no-daemon`
+Comando: `:app:testDebugUnitTest :app:connectedDebugAndroidTest :app:assembleDebug -P[marca anterior]Audit=true --no-daemon`
 
 - Resultado: `BUILD SUCCESSFUL`.
 - Unitarias: 119, 0 fallos, 0 errores, 0 omitidas.

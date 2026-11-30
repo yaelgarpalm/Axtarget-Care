@@ -1,0 +1,4 @@
+id: axtarget_ble
+name: AxTarget BLE
+description: Publica las lecturas del UNO Q como servicio BLE para AxTarget Care.
+category: miscellaneous

@@ -134,15 +134,17 @@ El archivo APK se genera en:
 
 Para ejecutar las pruebas unitarias y compilar la variante aislada de auditoría:
 
-    .\gradlew.bat -PtzindaAudit=true :app:testDebugUnitTest :app:assembleDebug
+    .\gradlew.bat -PaxtargetAudit=true :app:testDebugUnitTest :app:assembleDebug
 
 La variante de auditoría usa un identificador de paquete separado y no necesita las credenciales remotas de la app normal. Las pruebas unitarias no verifican permisos ni el comportamiento de hardware real.
+
+Esta edición usa el identificador Android `com.axtarget.care`. Android la instala por separado de instalaciones anteriores y no copia automáticamente los datos locales ni la sesión; los registros sincronizados se recuperan al iniciar sesión con la misma cuenta de Supabase.
 
 ## Configurar la autenticación y la sincronización
 
 1. Copia <code>.env.example</code> a <code>.env.local</code> en la raíz del repositorio. Gradle lee ese archivo local, que está excluido de Git.
-2. Define <code>TZINDA_SUPABASE_URL</code>, <code>TZINDA_SUPABASE_PUBLISHABLE_KEY</code> y <code>TZINDA_SUPABASE_REDIRECT_URL</code>. También puedes definirlos como variables de entorno durante la compilación.
-3. Para iniciar sesión con Google en Android, define <code>TZINDA_GOOGLE_WEB_CLIENT_ID</code> y configura los clientes OAuth Web y Android en Google Auth Platform. El cliente Android debe coincidir con el nombre de paquete y la huella SHA-1 del certificado del APK que se instala.
+2. Define <code>AXTARGET_SUPABASE_URL</code>, <code>AXTARGET_SUPABASE_PUBLISHABLE_KEY</code> y <code>AXTARGET_SUPABASE_REDIRECT_URL</code>. También puedes definirlos como variables de entorno durante la compilación.
+3. Para iniciar sesión con Google en Android, define <code>AXTARGET_GOOGLE_WEB_CLIENT_ID</code> y configura los clientes OAuth Web y Android en Google Auth Platform. El cliente Android debe coincidir con el nombre de paquete y la huella SHA-1 del certificado del APK que se instala.
 4. Configura el proveedor Google en Supabase Auth y registra el callback y el esquema de redirección indicados en la [guía de Supabase](docs/supabase-backend.md#inicio-de-sesión-con-google-en-android).
 
 Nunca agregues <code>.env.local</code>, claves privadas de OAuth, <code>service_role</code> ni credenciales de proveedores a GitHub. Las migraciones de <code>supabase/migrations/</code> deben revisarse contra el estado del proyecto de destino antes de aplicarlas. Consulta la [guía de Supabase](docs/supabase-backend.md) para instrucciones y el estado conocido del esquema.
@@ -151,7 +153,7 @@ Nunca agregues <code>.env.local</code>, claves privadas de OAuth, <code>service_
 
 | Ruta | Contenido |
 | --- | --- |
-| <code>app/src/main/java/com/example/guardian_iot/</code> | Interfaz Android, monitoreo, ubicación, autenticación, sincronización y módulos de salud y medicamentos. |
+| <code>app/src/main/java/com/axtarget/care/</code> | Interfaz Android, monitoreo, ubicación, autenticación, sincronización y módulos de salud y medicamentos. |
 | <code>app/src/main/assets/</code> | Modelos y recursos locales usados por la app, incluida la detección visual. |
 | <code>app/src/test/</code> | Pruebas unitarias de políticas y lectura de medicamentos. |
 | <code>supabase/migrations/</code> | Cambios de esquema y políticas de acceso. |
@@ -168,7 +170,8 @@ La validación completa requiere un dispositivo físico para permisos, cámara, 
 
 ## Descargas
 
-- [Versión 2.1.18 — descargar APK](https://github.com/yaelgarpalm/Axtarget-Care/releases/download/v2.1.18/AxTarget-Care-2.1.18.apk)
+- [Descargar APK de la última versión](https://github.com/yaelgarpalm/Axtarget-Care/releases/latest)
+- [Verificar el SHA-256 del APK](SHA256SUMS.txt)
 - [Ver todas las versiones](https://github.com/yaelgarpalm/Axtarget-Care/releases)
 - [Ver el proyecto en Vercel](https://axtarget-care.vercel.app/)
 

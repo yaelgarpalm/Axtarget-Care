@@ -17,6 +17,6 @@ Esta matriz separa identidad de cuenta, modo local del teléfono, vínculo, disp
 ## Evidencia y límites
 
 - Android deriva la navegación de `AppStore.role()` y restringe pantallas/acciones por perfil. `CaregiverAccess` captura cuenta, actor, vínculo, propietario y generación para proteger cachés y callbacks.
-- Migraciones locales: `20261021090000_initial_tzinda_backend.sql`, las migraciones de dispositivos, medicamentos, cuidados, ubicaciones y cámaras, y `20261103070000_profiles_role_read_only.sql`. Las funciones de cámara solo exponen operaciones de emparejamiento/envío declaradas; no se otorga acceso directo a sus tablas.
+- Migraciones locales: `20261021090000_initial_[marca anterior]_backend.sql`, las migraciones de dispositivos, medicamentos, cuidados, ubicaciones y cámaras, y `20261103070000_profiles_role_read_only.sql`. Las funciones de cámara solo exponen operaciones de emparejamiento/envío declaradas; no se otorga acceso directo a sus tablas.
 - `ProfileSyncPolicy.payload` serializa nombre y preferencias sin `role`; prueba unitaria e instrumentada validan esa forma. La nueva prueba pgTAP comprueba privilegios de columna, incluso la revocación del grant por columna concedido en la migración inicial.
 - Esto describe el esquema del repositorio. El proyecto remoto ha mostrado divergencias y **no se ha aplicado** la migración de privilegios; no se afirma que sus grants actuales coincidan. La verificación completa RLS por actor requiere un Supabase de pruebas sincronizado y cuentas aisladas.

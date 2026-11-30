@@ -1,8 +1,8 @@
 Lote 32 - identidad y cifrado de BLE
-Rama: codex/auditoria-integral-tzinda
+Rama: codex/auditoria-integral-[marca anterior]
 
 Android:
-Comando: .\gradlew.bat :app:testDebugUnitTest :app:connectedDebugAndroidTest -PtzindaAudit=true --no-daemon
+Comando: .\gradlew.bat :app:testDebugUnitTest :app:connectedDebugAndroidTest -P[marca anterior]Audit=true --no-daemon
 Resultado: BUILD SUCCESSFUL
 Unitarias: 119, cero fallos/errores/omitidas.
 Instrumentadas: 101, cero fallos/errores/omitidas.
@@ -15,8 +15,8 @@ Pulsera: python -m unittest -v test_api_auth.py -> 13 tests, OK.
 La prueba GATT comprueba las banderas read/notify cifradas exportadas tanto por la propiedad como por GetManagedObjects.
 
 Paquetes:
-outputs/TzindaUNOQ-LocalSQLite-App.zip: 5 entradas, ZIP íntegro.
-outputs/TzindaUNOQ-Pulsera-App.zip: 41 entradas, ZIP íntegro; incluye bricks/tzindable/app/gatt_security.py dentro del volumen montado del Brick.
+outputs/[marca anterior]UNOQ-LocalSQLite-App.zip: 5 entradas, ZIP íntegro.
+outputs/[marca anterior]UNOQ-Pulsera-App.zip: 41 entradas, ZIP íntegro; incluye bricks/[marca anterior]/app/gatt_security.py dentro del volumen montado del Brick.
 
 Controles:
 Android ignora anuncios BLE no vinculados y exige estado BOND_BONDED al escanear y tras conectar.

@@ -1,4 +1,4 @@
-# Backend Supabase de TzindaApp
+# Backend Supabase de AxTarget Care
 
 ## Estado y arquitectura
 
@@ -21,7 +21,7 @@ La revisión de Supabase conserva tres avisos sobre funciones `SECURITY DEFINER`
 ## Configuración local
 
 1. Copia `.env.example` a `.env.local` en la raíz del repositorio.
-2. Configura `TZINDA_SUPABASE_URL`, `TZINDA_SUPABASE_PUBLISHABLE_KEY` y `TZINDA_SUPABASE_REDIRECT_URL`. `.env.local` está ignorado por Git.
+2. Configura `AXTARGET_SUPABASE_URL`, `AXTARGET_SUPABASE_PUBLISHABLE_KEY` y `AXTARGET_SUPABASE_REDIRECT_URL`. `.env.local` está ignorado por Git.
 3. El registro por correo usa contraseña, sin OTP ni confirmación por correo:
 
    - En el repo, `supabase/config.toml` deja `auth.email.enable_confirmations = false` para el entorno local.
@@ -32,8 +32,8 @@ La revisión de Supabase conserva tres avisos sobre funciones `SECURITY DEFINER`
 
 Las credenciales de Twilio y el secreto del hook quedaron visibles en las capturas compartidas. Revoca la API key expuesta y genera un secreto nuevo para el hook; no reutilices esos valores.
 
-   `scripts/Set-SupabaseSmtpAndOtp.ps1` es una alternativa separada para SMTP de Twilio SendGrid; no usa la API nativa `comms.twilio.com/v1/Emails` de este hook. El enlace `com.guardian.tzindaapp.v2://auth-callback` sigue permitido para restablecer contraseñas.
-4. Aplica en orden las migraciones de `supabase/migrations/` al proyecto vacío asignado a TzindaApp. No ejecutes la migración inicial sobre otra base que ya tenga tablas con estos nombres. Si el proyecto ya tiene las migraciones anteriores aplicadas, ejecuta solo la migración que corresponda a la función pendiente. Para habilitar medicamentos, aplica `20261024103000_medications_module.sql` después de las migraciones existentes; requiere la función `public.is_linked_caregiver(uuid, uuid)`. Después aplica `20261028120000_medication_interval_frequencies.sql`, que permite guardar las frecuencias por intervalo («cada 4, 6, 8, 12 o 24 horas»); sin esa migración los medicamentos con intervalo quedan guardados en el teléfono pero Supabase los rechaza al sincronizar. Puedes pegar el contenido en el SQL Editor de Supabase o aplicar con `supabase db push` después de confirmar que el historial local coincide con el remoto. La inspección de metadatos del 2 de noviembre de 2026 confirmó que el proyecto hospedado ya tiene medicamentos, tomas y actor_user_id, aunque su historial no coincide completamente con estos archivos. No infieras el despliegue a partir de esta lista: contrasta esquema e historial antes de aplicar cambios. La auditoría prepara 20261102133804_medication_actor_authorization.sql, probada localmente y todavía sin aplicar al remoto; consulta docs/auditoria/README.md.
+   `scripts/Set-SupabaseSmtpAndOtp.ps1` es una alternativa separada para SMTP de Twilio SendGrid; no usa la API nativa `comms.twilio.com/v1/Emails` de este hook. El enlace `com.axtarget.care://auth-callback` sigue permitido para restablecer contraseñas.
+4. Aplica en orden las migraciones de `supabase/migrations/` al proyecto vacío asignado a AxTarget Care. No ejecutes la migración inicial sobre otra base que ya tenga tablas con estos nombres. Si el proyecto ya tiene las migraciones anteriores aplicadas, ejecuta solo la migración que corresponda a la función pendiente. Para habilitar medicamentos, aplica `20261024103000_medications_module.sql` después de las migraciones existentes; requiere la función `public.is_linked_caregiver(uuid, uuid)`. Después aplica `20261028120000_medication_interval_frequencies.sql`, que permite guardar las frecuencias por intervalo («cada 4, 6, 8, 12 o 24 horas»); sin esa migración los medicamentos con intervalo quedan guardados en el teléfono pero Supabase los rechaza al sincronizar. Puedes pegar el contenido en el SQL Editor de Supabase o aplicar con `supabase db push` después de confirmar que el historial local coincide con el remoto. La inspección de metadatos del 2 de noviembre de 2026 confirmó que el proyecto hospedado ya tiene medicamentos, tomas y actor_user_id, aunque su historial no coincide completamente con estos archivos. No infieras el despliegue a partir de esta lista: contrasta esquema e historial antes de aplicar cambios. La auditoría prepara 20261102133804_medication_actor_authorization.sql, probada localmente y todavía sin aplicar al remoto; consulta docs/auditoria/README.md.
 5. Despliega `supabase/functions/delete-account` con verificación JWT habilitada. La función usa las variables administradas `SUPABASE_URL`, `SUPABASE_ANON_KEY` y `SUPABASE_SERVICE_ROLE_KEY` del runtime; no las copies al repo.
 6. Abre el proyecto en Android Studio y compila con `./gradlew :app:assembleDebug` (Windows: `gradlew.bat :app:assembleDebug`).
 
@@ -51,10 +51,10 @@ También se puede configurar Gradle con las variables de entorno de los mismos n
 ## Inicio de sesión con Google en Android
 
 1. En Google Auth Platform, crea un cliente OAuth de tipo **Web**. En **Authorized redirect URIs** registra exactamente `https://vhppdgbmmtfrbzocitob.supabase.co/auth/v1/callback`. Google requiere coincidencia exacta del URI.
-2. Crea también un cliente OAuth **Android** en el mismo proyecto. Usa el paquete `com.guardian.tzindaapp.v2` y el SHA-1 del certificado que firma el APK que vas a distribuir. Si Google Play firma la app, registra el SHA-1 de la firma de Play.
+2. Crea también un cliente OAuth **Android** en el mismo proyecto. Usa el paquete `com.axtarget.care` y el SHA-1 del certificado que firma el APK que vas a distribuir. Si Google Play firma la app, registra el SHA-1 de la firma de Play.
 3. Activa Google en Supabase y configura **Client IDs** con el ID Web primero y el ID Android después, separados por una coma. Guarda el secreto del cliente Web en Supabase. [Google en Supabase Auth](https://supabase.com/docs/guides/auth/social-sign-in/auth-google)
-4. Agrega `com.guardian.tzindaapp.v2://auth-callback` a **Authentication → URL Configuration → Redirect URLs**. Gradle usa ese valor por defecto para `TZINDA_SUPABASE_REDIRECT_URL`. Este es el retorno desde Supabase hacia Android. [URLs de redirección](https://supabase.com/docs/guides/auth/redirect-urls)
-5. Configura `TZINDA_GOOGLE_WEB_CLIENT_ID` con el ID Web para compilar Android.
+4. Agrega `com.axtarget.care://auth-callback` a **Authentication → URL Configuration → Redirect URLs**. Gradle usa ese valor por defecto para `AXTARGET_SUPABASE_REDIRECT_URL`. Este es el retorno desde Supabase hacia Android. [URLs de redirección](https://supabase.com/docs/guides/auth/redirect-urls)
+5. Configura `AXTARGET_GOOGLE_WEB_CLIENT_ID` con el ID Web para compilar Android.
 6. Para el acceso público, configura **Público → En producción** en Google Auth Platform. En **Información de la marca** registra [el sitio oficial](https://axtarget-care.vercel.app/), [la política de privacidad](https://axtarget-care.vercel.app/privacidad) y [las condiciones](https://axtarget-care.vercel.app/terminos). El sitio está en `web/`. Conserva la etiqueta de Search Console en `web/index.html` al volver a desplegarlo. [Configuración de marca de Google](https://support.google.com/cloud/answer/15549049)
 
 En Android, **Continuar con Google** abre el selector de cuentas nativo. La app envía el ID token y el nonce a Supabase, que valida la identidad y devuelve una sesión cifrada. No requiere usar un navegador integrado para acceder a Google. [Google en Supabase Auth](https://supabase.com/docs/guides/auth/social-sign-in/auth-google)

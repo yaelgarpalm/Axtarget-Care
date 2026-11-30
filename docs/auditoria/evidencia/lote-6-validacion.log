@@ -63,37 +63,37 @@
 > Task :app:validateSigningDebugAndroidTest UP-TO-DATE
 > Task :app:writeDebugAndroidTestSigningConfigVersions UP-TO-DATE
 > Task :app:compileDebugKotlin
-w: file:///C:/Users/yaelg/Documents/Codex/2026-10-20/me-ayudas-a-hacer-cambios-a/work/tzina/app/src/main/java/com/example/guardian_iot/GuardianMonitorService.kt:46:32 'class PhoneStateListener : Any' is deprecated. Deprecated in Java.
-w: file:///C:/Users/yaelg/Documents/Codex/2026-10-20/me-ayudas-a-hacer-cambios-a/work/tzina/app/src/main/java/com/example/guardian_iot/MainActivity.kt:311:43 'val systemWindowInsetLeft: Int' is deprecated. Deprecated in Java.
-w: file:///C:/Users/yaelg/Documents/Codex/2026-10-20/me-ayudas-a-hacer-cambios-a/work/tzina/app/src/main/java/com/example/guardian_iot/MainActivity.kt:311:73 'val systemWindowInsetTop: Int' is deprecated. Deprecated in Java.
-w: file:///C:/Users/yaelg/Documents/Codex/2026-10-20/me-ayudas-a-hacer-cambios-a/work/tzina/app/src/main/java/com/example/guardian_iot/MainActivity.kt:311:102 'val systemWindowInsetRight: Int' is deprecated. Deprecated in Java.
-w: file:///C:/Users/yaelg/Documents/Codex/2026-10-20/me-ayudas-a-hacer-cambios-a/work/tzina/app/src/main/java/com/example/guardian_iot/MainActivity.kt:311:133 'val stableInsetBottom: Int' is deprecated. Deprecated in Java.
-w: file:///C:/Users/yaelg/Documents/Codex/2026-10-20/me-ayudas-a-hacer-cambios-a/work/tzina/app/src/main/java/com/example/guardian_iot/MainActivity.kt:317:16 'var statusBarColor: Int' is deprecated. Deprecated in Java.
-w: file:///C:/Users/yaelg/Documents/Codex/2026-10-20/me-ayudas-a-hacer-cambios-a/work/tzina/app/src/main/java/com/example/guardian_iot/MainActivity.kt:318:16 'var navigationBarColor: Int' is deprecated. Deprecated in Java.
-w: file:///C:/Users/yaelg/Documents/Codex/2026-10-20/me-ayudas-a-hacer-cambios-a/work/tzina/app/src/main/java/com/example/guardian_iot/MainActivity.kt:341:38 The corresponding parameter in the supertype 'ComponentActivity' is named 'outState'. This may cause problems when calling this function with named arguments.
-w: file:///C:/Users/yaelg/Documents/Codex/2026-10-20/me-ayudas-a-hacer-cambios-a/work/tzina/app/src/main/java/com/example/guardian_iot/MainActivity.kt:701:65 'static field FLAG_SHOW_WHEN_LOCKED: Int' is deprecated. Deprecated in Java.
-w: file:///C:/Users/yaelg/Documents/Codex/2026-10-20/me-ayudas-a-hacer-cambios-a/work/tzina/app/src/main/java/com/example/guardian_iot/MainActivity.kt:701:117 'static field FLAG_TURN_SCREEN_ON: Int' is deprecated. Deprecated in Java.
-w: file:///C:/Users/yaelg/Documents/Codex/2026-10-20/me-ayudas-a-hacer-cambios-a/work/tzina/app/src/main/java/com/example/guardian_iot/MainActivity.kt:713:63 'static field FLAG_SHOW_WHEN_LOCKED: Int' is deprecated. Deprecated in Java.
-w: file:///C:/Users/yaelg/Documents/Codex/2026-10-20/me-ayudas-a-hacer-cambios-a/work/tzina/app/src/main/java/com/example/guardian_iot/MainActivity.kt:713:115 'static field FLAG_TURN_SCREEN_ON: Int' is deprecated. Deprecated in Java.
-w: file:///C:/Users/yaelg/Documents/Codex/2026-10-20/me-ayudas-a-hacer-cambios-a/work/tzina/app/src/main/java/com/example/guardian_iot/MainActivity.kt:938:16 'var statusBarColor: Int' is deprecated. Deprecated in Java.
-w: file:///C:/Users/yaelg/Documents/Codex/2026-10-20/me-ayudas-a-hacer-cambios-a/work/tzina/app/src/main/java/com/example/guardian_iot/MainActivity.kt:939:16 'var navigationBarColor: Int' is deprecated. Deprecated in Java.
-w: file:///C:/Users/yaelg/Documents/Codex/2026-10-20/me-ayudas-a-hacer-cambios-a/work/tzina/app/src/main/java/com/example/guardian_iot/MainActivity.kt:1401:59 'constructor(p0: String!, p1: String!): Locale' is deprecated. Deprecated in Java.
-w: file:///C:/Users/yaelg/Documents/Codex/2026-10-20/me-ayudas-a-hacer-cambios-a/work/tzina/app/src/main/java/com/example/guardian_iot/MainActivity.kt:1402:68 'constructor(p0: String!, p1: String!): Locale' is deprecated. Deprecated in Java.
-w: file:///C:/Users/yaelg/Documents/Codex/2026-10-20/me-ayudas-a-hacer-cambios-a/work/tzina/app/src/main/java/com/example/guardian_iot/MainActivity.kt:1611:77 'constructor(p0: String!, p1: String!): Locale' is deprecated. Deprecated in Java.
-w: file:///C:/Users/yaelg/Documents/Codex/2026-10-20/me-ayudas-a-hacer-cambios-a/work/tzina/app/src/main/java/com/example/guardian_iot/MainActivity.kt:1748:59 'constructor(p0: String!, p1: String!): Locale' is deprecated. Deprecated in Java.
-w: file:///C:/Users/yaelg/Documents/Codex/2026-10-20/me-ayudas-a-hacer-cambios-a/work/tzina/app/src/main/java/com/example/guardian_iot/MainActivity.kt:1749:68 'constructor(p0: String!, p1: String!): Locale' is deprecated. Deprecated in Java.
-w: file:///C:/Users/yaelg/Documents/Codex/2026-10-20/me-ayudas-a-hacer-cambios-a/work/tzina/app/src/main/java/com/example/guardian_iot/MainActivity.kt:2056:82 'constructor(p0: String!, p1: String!): Locale' is deprecated. Deprecated in Java.
-w: file:///C:/Users/yaelg/Documents/Codex/2026-10-20/me-ayudas-a-hacer-cambios-a/work/tzina/app/src/main/java/com/example/guardian_iot/MainActivity.kt:2090:93 'constructor(p0: String!, p1: String!): Locale' is deprecated. Deprecated in Java.
-w: file:///C:/Users/yaelg/Documents/Codex/2026-10-20/me-ayudas-a-hacer-cambios-a/work/tzina/app/src/main/java/com/example/guardian_iot/MainActivity.kt:2862:110 'constructor(p0: String!, p1: String!): Locale' is deprecated. Deprecated in Java.
-w: file:///C:/Users/yaelg/Documents/Codex/2026-10-20/me-ayudas-a-hacer-cambios-a/work/tzina/app/src/main/java/com/example/guardian_iot/MainActivity.kt:2863:90 'constructor(p0: String!, p1: String!): Locale' is deprecated. Deprecated in Java.
-w: file:///C:/Users/yaelg/Documents/Codex/2026-10-20/me-ayudas-a-hacer-cambios-a/work/tzina/app/src/main/java/com/example/guardian_iot/MainActivity.kt:2865:43 'constructor(p0: String!, p1: String!): Locale' is deprecated. Deprecated in Java.
-w: file:///C:/Users/yaelg/Documents/Codex/2026-10-20/me-ayudas-a-hacer-cambios-a/work/tzina/app/src/main/java/com/example/guardian_iot/MainActivity.kt:2930:53 'constructor(p0: String!, p1: String!): Locale' is deprecated. Deprecated in Java.
-w: file:///C:/Users/yaelg/Documents/Codex/2026-10-20/me-ayudas-a-hacer-cambios-a/work/tzina/app/src/main/java/com/example/guardian_iot/MainActivity.kt:3319:60 'constructor(p0: String!, p1: String!): Locale' is deprecated. Deprecated in Java.
-w: file:///C:/Users/yaelg/Documents/Codex/2026-10-20/me-ayudas-a-hacer-cambios-a/work/tzina/app/src/main/java/com/example/guardian_iot/MainActivity.kt:3428:71 'constructor(p0: String!, p1: String!): Locale' is deprecated. Deprecated in Java.
-w: file:///C:/Users/yaelg/Documents/Codex/2026-10-20/me-ayudas-a-hacer-cambios-a/work/tzina/app/src/main/java/com/example/guardian_iot/MainActivity.kt:3479:73 'constructor(p0: String!, p1: String!): Locale' is deprecated. Deprecated in Java.
-w: file:///C:/Users/yaelg/Documents/Codex/2026-10-20/me-ayudas-a-hacer-cambios-a/work/tzina/app/src/main/java/com/example/guardian_iot/MainActivity.kt:3665:58 'constructor(p0: String!, p1: String!): Locale' is deprecated. Deprecated in Java.
-w: file:///C:/Users/yaelg/Documents/Codex/2026-10-20/me-ayudas-a-hacer-cambios-a/work/tzina/app/src/main/java/com/example/guardian_iot/MainActivity.kt:4345:18 This declaration overrides a deprecated member but is not marked as deprecated itself. Add the '@Deprecated' annotation or suppress the diagnostic.
-w: file:///C:/Users/yaelg/Documents/Codex/2026-10-20/me-ayudas-a-hacer-cambios-a/work/tzina/app/src/main/java/com/example/guardian_iot/MainActivity.kt:4346:15 'fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray): Unit' is deprecated. This method has been deprecated in favor of using the Activity Result API
+w: file:///C:/Users/yaelg/Documents/Codex/2026-10-20/me-ayudas-a-hacer-cambios-a/work/[marca anterior]/app/src/main/java/[paquete anterior]/GuardianMonitorService.kt:46:32 'class PhoneStateListener : Any' is deprecated. Deprecated in Java.
+w: file:///C:/Users/yaelg/Documents/Codex/2026-10-20/me-ayudas-a-hacer-cambios-a/work/[marca anterior]/app/src/main/java/[paquete anterior]/MainActivity.kt:311:43 'val systemWindowInsetLeft: Int' is deprecated. Deprecated in Java.
+w: file:///C:/Users/yaelg/Documents/Codex/2026-10-20/me-ayudas-a-hacer-cambios-a/work/[marca anterior]/app/src/main/java/[paquete anterior]/MainActivity.kt:311:73 'val systemWindowInsetTop: Int' is deprecated. Deprecated in Java.
+w: file:///C:/Users/yaelg/Documents/Codex/2026-10-20/me-ayudas-a-hacer-cambios-a/work/[marca anterior]/app/src/main/java/[paquete anterior]/MainActivity.kt:311:102 'val systemWindowInsetRight: Int' is deprecated. Deprecated in Java.
+w: file:///C:/Users/yaelg/Documents/Codex/2026-10-20/me-ayudas-a-hacer-cambios-a/work/[marca anterior]/app/src/main/java/[paquete anterior]/MainActivity.kt:311:133 'val stableInsetBottom: Int' is deprecated. Deprecated in Java.
+w: file:///C:/Users/yaelg/Documents/Codex/2026-10-20/me-ayudas-a-hacer-cambios-a/work/[marca anterior]/app/src/main/java/[paquete anterior]/MainActivity.kt:317:16 'var statusBarColor: Int' is deprecated. Deprecated in Java.
+w: file:///C:/Users/yaelg/Documents/Codex/2026-10-20/me-ayudas-a-hacer-cambios-a/work/[marca anterior]/app/src/main/java/[paquete anterior]/MainActivity.kt:318:16 'var navigationBarColor: Int' is deprecated. Deprecated in Java.
+w: file:///C:/Users/yaelg/Documents/Codex/2026-10-20/me-ayudas-a-hacer-cambios-a/work/[marca anterior]/app/src/main/java/[paquete anterior]/MainActivity.kt:341:38 The corresponding parameter in the supertype 'ComponentActivity' is named 'outState'. This may cause problems when calling this function with named arguments.
+w: file:///C:/Users/yaelg/Documents/Codex/2026-10-20/me-ayudas-a-hacer-cambios-a/work/[marca anterior]/app/src/main/java/[paquete anterior]/MainActivity.kt:701:65 'static field FLAG_SHOW_WHEN_LOCKED: Int' is deprecated. Deprecated in Java.
+w: file:///C:/Users/yaelg/Documents/Codex/2026-10-20/me-ayudas-a-hacer-cambios-a/work/[marca anterior]/app/src/main/java/[paquete anterior]/MainActivity.kt:701:117 'static field FLAG_TURN_SCREEN_ON: Int' is deprecated. Deprecated in Java.
+w: file:///C:/Users/yaelg/Documents/Codex/2026-10-20/me-ayudas-a-hacer-cambios-a/work/[marca anterior]/app/src/main/java/[paquete anterior]/MainActivity.kt:713:63 'static field FLAG_SHOW_WHEN_LOCKED: Int' is deprecated. Deprecated in Java.
+w: file:///C:/Users/yaelg/Documents/Codex/2026-10-20/me-ayudas-a-hacer-cambios-a/work/[marca anterior]/app/src/main/java/[paquete anterior]/MainActivity.kt:713:115 'static field FLAG_TURN_SCREEN_ON: Int' is deprecated. Deprecated in Java.
+w: file:///C:/Users/yaelg/Documents/Codex/2026-10-20/me-ayudas-a-hacer-cambios-a/work/[marca anterior]/app/src/main/java/[paquete anterior]/MainActivity.kt:938:16 'var statusBarColor: Int' is deprecated. Deprecated in Java.
+w: file:///C:/Users/yaelg/Documents/Codex/2026-10-20/me-ayudas-a-hacer-cambios-a/work/[marca anterior]/app/src/main/java/[paquete anterior]/MainActivity.kt:939:16 'var navigationBarColor: Int' is deprecated. Deprecated in Java.
+w: file:///C:/Users/yaelg/Documents/Codex/2026-10-20/me-ayudas-a-hacer-cambios-a/work/[marca anterior]/app/src/main/java/[paquete anterior]/MainActivity.kt:1401:59 'constructor(p0: String!, p1: String!): Locale' is deprecated. Deprecated in Java.
+w: file:///C:/Users/yaelg/Documents/Codex/2026-10-20/me-ayudas-a-hacer-cambios-a/work/[marca anterior]/app/src/main/java/[paquete anterior]/MainActivity.kt:1402:68 'constructor(p0: String!, p1: String!): Locale' is deprecated. Deprecated in Java.
+w: file:///C:/Users/yaelg/Documents/Codex/2026-10-20/me-ayudas-a-hacer-cambios-a/work/[marca anterior]/app/src/main/java/[paquete anterior]/MainActivity.kt:1611:77 'constructor(p0: String!, p1: String!): Locale' is deprecated. Deprecated in Java.
+w: file:///C:/Users/yaelg/Documents/Codex/2026-10-20/me-ayudas-a-hacer-cambios-a/work/[marca anterior]/app/src/main/java/[paquete anterior]/MainActivity.kt:1748:59 'constructor(p0: String!, p1: String!): Locale' is deprecated. Deprecated in Java.
+w: file:///C:/Users/yaelg/Documents/Codex/2026-10-20/me-ayudas-a-hacer-cambios-a/work/[marca anterior]/app/src/main/java/[paquete anterior]/MainActivity.kt:1749:68 'constructor(p0: String!, p1: String!): Locale' is deprecated. Deprecated in Java.
+w: file:///C:/Users/yaelg/Documents/Codex/2026-10-20/me-ayudas-a-hacer-cambios-a/work/[marca anterior]/app/src/main/java/[paquete anterior]/MainActivity.kt:2056:82 'constructor(p0: String!, p1: String!): Locale' is deprecated. Deprecated in Java.
+w: file:///C:/Users/yaelg/Documents/Codex/2026-10-20/me-ayudas-a-hacer-cambios-a/work/[marca anterior]/app/src/main/java/[paquete anterior]/MainActivity.kt:2090:93 'constructor(p0: String!, p1: String!): Locale' is deprecated. Deprecated in Java.
+w: file:///C:/Users/yaelg/Documents/Codex/2026-10-20/me-ayudas-a-hacer-cambios-a/work/[marca anterior]/app/src/main/java/[paquete anterior]/MainActivity.kt:2862:110 'constructor(p0: String!, p1: String!): Locale' is deprecated. Deprecated in Java.
+w: file:///C:/Users/yaelg/Documents/Codex/2026-10-20/me-ayudas-a-hacer-cambios-a/work/[marca anterior]/app/src/main/java/[paquete anterior]/MainActivity.kt:2863:90 'constructor(p0: String!, p1: String!): Locale' is deprecated. Deprecated in Java.
+w: file:///C:/Users/yaelg/Documents/Codex/2026-10-20/me-ayudas-a-hacer-cambios-a/work/[marca anterior]/app/src/main/java/[paquete anterior]/MainActivity.kt:2865:43 'constructor(p0: String!, p1: String!): Locale' is deprecated. Deprecated in Java.
+w: file:///C:/Users/yaelg/Documents/Codex/2026-10-20/me-ayudas-a-hacer-cambios-a/work/[marca anterior]/app/src/main/java/[paquete anterior]/MainActivity.kt:2930:53 'constructor(p0: String!, p1: String!): Locale' is deprecated. Deprecated in Java.
+w: file:///C:/Users/yaelg/Documents/Codex/2026-10-20/me-ayudas-a-hacer-cambios-a/work/[marca anterior]/app/src/main/java/[paquete anterior]/MainActivity.kt:3319:60 'constructor(p0: String!, p1: String!): Locale' is deprecated. Deprecated in Java.
+w: file:///C:/Users/yaelg/Documents/Codex/2026-10-20/me-ayudas-a-hacer-cambios-a/work/[marca anterior]/app/src/main/java/[paquete anterior]/MainActivity.kt:3428:71 'constructor(p0: String!, p1: String!): Locale' is deprecated. Deprecated in Java.
+w: file:///C:/Users/yaelg/Documents/Codex/2026-10-20/me-ayudas-a-hacer-cambios-a/work/[marca anterior]/app/src/main/java/[paquete anterior]/MainActivity.kt:3479:73 'constructor(p0: String!, p1: String!): Locale' is deprecated. Deprecated in Java.
+w: file:///C:/Users/yaelg/Documents/Codex/2026-10-20/me-ayudas-a-hacer-cambios-a/work/[marca anterior]/app/src/main/java/[paquete anterior]/MainActivity.kt:3665:58 'constructor(p0: String!, p1: String!): Locale' is deprecated. Deprecated in Java.
+w: file:///C:/Users/yaelg/Documents/Codex/2026-10-20/me-ayudas-a-hacer-cambios-a/work/[marca anterior]/app/src/main/java/[paquete anterior]/MainActivity.kt:4345:18 This declaration overrides a deprecated member but is not marked as deprecated itself. Add the '@Deprecated' annotation or suppress the diagnostic.
+w: file:///C:/Users/yaelg/Documents/Codex/2026-10-20/me-ayudas-a-hacer-cambios-a/work/[marca anterior]/app/src/main/java/[paquete anterior]/MainActivity.kt:4346:15 'fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray): Unit' is deprecated. This method has been deprecated in favor of using the Activity Result API
       which brings increased type safety via an {@link ActivityResultContract} and the prebuilt
       contracts for common intents available in
       {@link androidx.activity.result.contract.ActivityResultContracts}, provides hooks for
@@ -102,11 +102,11 @@ w: file:///C:/Users/yaelg/Documents/Codex/2026-10-20/me-ayudas-a-hacer-cambios-a
       {@link #registerForActivityResult(ActivityResultContract, ActivityResultCallback)} passing
       in a {@link RequestMultiplePermissions} object for the {@link ActivityResultContract} and
       handling the result in the {@link ActivityResultCallback#onActivityResult(Object) callback}.
-w: file:///C:/Users/yaelg/Documents/Codex/2026-10-20/me-ayudas-a-hacer-cambios-a/work/tzina/app/src/main/java/com/example/guardian_iot/MainActivity.kt:4641:67 'constructor(p0: String!, p1: String!): Locale' is deprecated. Deprecated in Java.
-w: file:///C:/Users/yaelg/Documents/Codex/2026-10-20/me-ayudas-a-hacer-cambios-a/work/tzina/app/src/main/java/com/example/guardian_iot/MainActivity.kt:4656:58 'constructor(p0: String!, p1: String!): Locale' is deprecated. Deprecated in Java.
-w: file:///C:/Users/yaelg/Documents/Codex/2026-10-20/me-ayudas-a-hacer-cambios-a/work/tzina/app/src/main/java/com/example/guardian_iot/MainActivity.kt:4657:72 'constructor(p0: String!, p1: String!): Locale' is deprecated. Deprecated in Java.
-w: file:///C:/Users/yaelg/Documents/Codex/2026-10-20/me-ayudas-a-hacer-cambios-a/work/tzina/app/src/main/java/com/example/guardian_iot/MedicationModuleUi.kt:1144:86 'constructor(p0: String!, p1: String!): Locale' is deprecated. Deprecated in Java.
-w: file:///C:/Users/yaelg/Documents/Codex/2026-10-20/me-ayudas-a-hacer-cambios-a/work/tzina/app/src/main/java/com/example/guardian_iot/MedicationModuleUi.kt:1146:86 'constructor(p0: String!, p1: String!): Locale' is deprecated. Deprecated in Java.
+w: file:///C:/Users/yaelg/Documents/Codex/2026-10-20/me-ayudas-a-hacer-cambios-a/work/[marca anterior]/app/src/main/java/[paquete anterior]/MainActivity.kt:4641:67 'constructor(p0: String!, p1: String!): Locale' is deprecated. Deprecated in Java.
+w: file:///C:/Users/yaelg/Documents/Codex/2026-10-20/me-ayudas-a-hacer-cambios-a/work/[marca anterior]/app/src/main/java/[paquete anterior]/MainActivity.kt:4656:58 'constructor(p0: String!, p1: String!): Locale' is deprecated. Deprecated in Java.
+w: file:///C:/Users/yaelg/Documents/Codex/2026-10-20/me-ayudas-a-hacer-cambios-a/work/[marca anterior]/app/src/main/java/[paquete anterior]/MainActivity.kt:4657:72 'constructor(p0: String!, p1: String!): Locale' is deprecated. Deprecated in Java.
+w: file:///C:/Users/yaelg/Documents/Codex/2026-10-20/me-ayudas-a-hacer-cambios-a/work/[marca anterior]/app/src/main/java/[paquete anterior]/MedicationModuleUi.kt:1144:86 'constructor(p0: String!, p1: String!): Locale' is deprecated. Deprecated in Java.
+w: file:///C:/Users/yaelg/Documents/Codex/2026-10-20/me-ayudas-a-hacer-cambios-a/work/[marca anterior]/app/src/main/java/[paquete anterior]/MedicationModuleUi.kt:1146:86 'constructor(p0: String!, p1: String!): Locale' is deprecated. Deprecated in Java.
 
 > Task :app:compileDebugJavaWithJavac UP-TO-DATE
 > Task :app:bundleDebugClassesToRuntimeJar
@@ -134,48 +134,48 @@ w: file:///C:/Users/yaelg/Documents/Codex/2026-10-20/me-ayudas-a-hacer-cambios-a
 > Task :app:createDebugAndroidTestApkListingFileRedirect UP-TO-DATE
 Starting 29 tests on Medium_Phone_API_37.0(AVD) - 17
 
-com.example.guardian_iot.MedicationHttpContractTest > sharedActionUsesPatchAndDoesNotSendScheduleOrPrescriptionFields[Medium_Phone_API_37.0(AVD) - 17] [31mFAILED [0m
-	com.example.guardian_iot.BackendFailure: Falta configurar la URL o la clave pública de Supabase.
-	at com.example.guardian_iot.SupabaseBackend.request(SupabaseBackend.kt:716)
+[paquete anterior].MedicationHttpContractTest > sharedActionUsesPatchAndDoesNotSendScheduleOrPrescriptionFields[Medium_Phone_API_37.0(AVD) - 17] [31mFAILED [0m
+	[paquete anterior].BackendFailure: Falta configurar la URL o la clave pública de Supabase.
+	at [paquete anterior].SupabaseBackend.request(SupabaseBackend.kt:716)
 
-com.example.guardian_iot.MedicationHttpContractTest > zeroRowsFromRevokedLinkDoesNotCountAsAcknowledgement[Medium_Phone_API_37.0(AVD) - 17] [31mFAILED [0m
+[paquete anterior].MedicationHttpContractTest > zeroRowsFromRevokedLinkDoesNotCountAsAcknowledgement[Medium_Phone_API_37.0(AVD) - 17] [31mFAILED [0m
 	java.util.concurrent.ExecutionException: java.net.SocketTimeoutException: Poll timed out
 	at java.util.concurrent.CompletableFuture.reportGet(CompletableFuture.java:372)
 Medium_Phone_API_37.0(AVD) - 17 Tests 2/29 completed. (0 skipped) (2 failed)
 
-com.example.guardian_iot.MedicationHttpContractTest > mismatchedActorInResponseDoesNotCountAsAcknowledgement[Medium_Phone_API_37.0(AVD) - 17] [31mFAILED [0m
+[paquete anterior].MedicationHttpContractTest > mismatchedActorInResponseDoesNotCountAsAcknowledgement[Medium_Phone_API_37.0(AVD) - 17] [31mFAILED [0m
 	java.util.concurrent.TimeoutException
 	at java.util.concurrent.CompletableFuture.timedGet(CompletableFuture.java:1936)
 
-com.example.guardian_iot.MedicationHttpContractTest > missingActorColumnReturnsOriginalFailureWithoutRetryingAnAnonymousAction[Medium_Phone_API_37.0(AVD) - 17] [31mFAILED [0m
+[paquete anterior].MedicationHttpContractTest > missingActorColumnReturnsOriginalFailureWithoutRetryingAnAnonymousAction[Medium_Phone_API_37.0(AVD) - 17] [31mFAILED [0m
 	java.lang.AssertionError: expected:<400> but was:<0>
 	at org.junit.Assert.fail(Assert.java:89)
 Tests on Medium_Phone_API_37.0(AVD) - 17 failed: There was 4 failure(s).
 Finished 29 tests on Medium_Phone_API_37.0(AVD) - 17
-Execute com.example.guardian_iot.MedicationHttpContractTest.sharedActionUsesPatchAndDoesNotSendScheduleOrPrescriptionFields: FAILED
-com.example.guardian_iot.BackendFailure: com.example.guardian_iot.BackendFailure: Falta configurar la URL o la clave pública de Supabase.
-at com.example.guardian_iot.SupabaseBackend.request(SupabaseBackend.kt:716)
-at com.example.guardian_iot.SupabaseBackend.request$default(SupabaseBackend.kt:707)
-at com.example.guardian_iot.SupabaseBackend.updateSharedMedicationIntake(SupabaseBackend.kt:333)
-at com.example.guardian_iot.MedicationHttpContractTest.sharedActionUsesPatchAndDoesNotSendScheduleOrPrescriptionFields$lambda$0(MedicationHttpContractTest.kt:38)
-at com.example.guardian_iot.MedicationHttpContractTest$$ExternalSyntheticLambda4.invoke(D8$$SyntheticClass:0)
-at com.example.guardian_iot.MedicationHttpContractTest.withServer(MedicationHttpContractTest.kt:103)
-at com.example.guardian_iot.MedicationHttpContractTest.sharedActionUsesPatchAndDoesNotSendScheduleOrPrescriptionFields(MedicationHttpContractTest.kt:37)
+Execute [paquete anterior].MedicationHttpContractTest.sharedActionUsesPatchAndDoesNotSendScheduleOrPrescriptionFields: FAILED
+[paquete anterior].BackendFailure: [paquete anterior].BackendFailure: Falta configurar la URL o la clave pública de Supabase.
+at [paquete anterior].SupabaseBackend.request(SupabaseBackend.kt:716)
+at [paquete anterior].SupabaseBackend.request$default(SupabaseBackend.kt:707)
+at [paquete anterior].SupabaseBackend.updateSharedMedicationIntake(SupabaseBackend.kt:333)
+at [paquete anterior].MedicationHttpContractTest.sharedActionUsesPatchAndDoesNotSendScheduleOrPrescriptionFields$lambda$0(MedicationHttpContractTest.kt:38)
+at [paquete anterior].MedicationHttpContractTest$$ExternalSyntheticLambda4.invoke(D8$$SyntheticClass:0)
+at [paquete anterior].MedicationHttpContractTest.withServer(MedicationHttpContractTest.kt:103)
+at [paquete anterior].MedicationHttpContractTest.sharedActionUsesPatchAndDoesNotSendScheduleOrPrescriptionFields(MedicationHttpContractTest.kt:37)
 
-com.example.guardian_iot.BackendFailure: Falta configurar la URL o la clave pública de Supabase.
-at com.example.guardian_iot.SupabaseBackend.request(SupabaseBackend.kt:716)
-at com.example.guardian_iot.SupabaseBackend.request$default(SupabaseBackend.kt:707)
-at com.example.guardian_iot.SupabaseBackend.updateSharedMedicationIntake(SupabaseBackend.kt:333)
-at com.example.guardian_iot.MedicationHttpContractTest.sharedActionUsesPatchAndDoesNotSendScheduleOrPrescriptionFields$lambda$0(MedicationHttpContractTest.kt:38)
-at com.example.guardian_iot.MedicationHttpContractTest$$ExternalSyntheticLambda4.invoke(D8$$SyntheticClass:0)
-at com.example.guardian_iot.MedicationHttpContractTest.withServer(MedicationHttpContractTest.kt:103)
-at com.example.guardian_iot.MedicationHttpContractTest.sharedActionUsesPatchAndDoesNotSendScheduleOrPrescriptionFields(MedicationHttpContractTest.kt:37)
-Execute com.example.guardian_iot.MedicationHttpContractTest.zeroRowsFromRevokedLinkDoesNotCountAsAcknowledgement: FAILED
+[paquete anterior].BackendFailure: Falta configurar la URL o la clave pública de Supabase.
+at [paquete anterior].SupabaseBackend.request(SupabaseBackend.kt:716)
+at [paquete anterior].SupabaseBackend.request$default(SupabaseBackend.kt:707)
+at [paquete anterior].SupabaseBackend.updateSharedMedicationIntake(SupabaseBackend.kt:333)
+at [paquete anterior].MedicationHttpContractTest.sharedActionUsesPatchAndDoesNotSendScheduleOrPrescriptionFields$lambda$0(MedicationHttpContractTest.kt:38)
+at [paquete anterior].MedicationHttpContractTest$$ExternalSyntheticLambda4.invoke(D8$$SyntheticClass:0)
+at [paquete anterior].MedicationHttpContractTest.withServer(MedicationHttpContractTest.kt:103)
+at [paquete anterior].MedicationHttpContractTest.sharedActionUsesPatchAndDoesNotSendScheduleOrPrescriptionFields(MedicationHttpContractTest.kt:37)
+Execute [paquete anterior].MedicationHttpContractTest.zeroRowsFromRevokedLinkDoesNotCountAsAcknowledgement: FAILED
 java.net.SocketTimeoutException: java.util.concurrent.ExecutionException: java.net.SocketTimeoutException: Poll timed out
 at java.util.concurrent.CompletableFuture.reportGet(CompletableFuture.java:372)
 at java.util.concurrent.CompletableFuture.get(CompletableFuture.java:2072)
-at com.example.guardian_iot.MedicationHttpContractTest.withServer(MedicationHttpContractTest.kt:104)
-at com.example.guardian_iot.MedicationHttpContractTest.zeroRowsFromRevokedLinkDoesNotCountAsAcknowledgement(MedicationHttpContractTest.kt:48)
+at [paquete anterior].MedicationHttpContractTest.withServer(MedicationHttpContractTest.kt:104)
+at [paquete anterior].MedicationHttpContractTest.zeroRowsFromRevokedLinkDoesNotCountAsAcknowledgement(MedicationHttpContractTest.kt:48)
 ... 34 trimmed
 Caused by: java.net.SocketTimeoutException: Poll timed out
 at libcore.io.IoBridge.poll(IoBridge.java:866)
@@ -183,15 +183,15 @@ at java.net.PlainSocketImpl.socketAccept(PlainSocketImpl.java:196)
 at java.net.AbstractPlainSocketImpl.accept(AbstractPlainSocketImpl.java:451)
 at java.net.ServerSocket.implAccept(ServerSocket.java:569)
 at java.net.ServerSocket.accept(ServerSocket.java:537)
-at com.example.guardian_iot.MedicationHttpContractTest.withServer$lambda$10(MedicationHttpContractTest.kt:74)
-at com.example.guardian_iot.MedicationHttpContractTest$$ExternalSyntheticLambda1.run(D8$$SyntheticClass:0)
+at [paquete anterior].MedicationHttpContractTest.withServer$lambda$10(MedicationHttpContractTest.kt:74)
+at [paquete anterior].MedicationHttpContractTest$$ExternalSyntheticLambda1.run(D8$$SyntheticClass:0)
 at java.lang.Thread.run(Thread.java:1572)
 
 java.util.concurrent.ExecutionException: java.net.SocketTimeoutException: Poll timed out
 at java.util.concurrent.CompletableFuture.reportGet(CompletableFuture.java:372)
 at java.util.concurrent.CompletableFuture.get(CompletableFuture.java:2072)
-at com.example.guardian_iot.MedicationHttpContractTest.withServer(MedicationHttpContractTest.kt:104)
-at com.example.guardian_iot.MedicationHttpContractTest.zeroRowsFromRevokedLinkDoesNotCountAsAcknowledgement(MedicationHttpContractTest.kt:48)
+at [paquete anterior].MedicationHttpContractTest.withServer(MedicationHttpContractTest.kt:104)
+at [paquete anterior].MedicationHttpContractTest.zeroRowsFromRevokedLinkDoesNotCountAsAcknowledgement(MedicationHttpContractTest.kt:48)
 ... 34 trimmed
 Caused by: java.net.SocketTimeoutException: Poll timed out
 at libcore.io.IoBridge.poll(IoBridge.java:866)
@@ -199,49 +199,49 @@ at java.net.PlainSocketImpl.socketAccept(PlainSocketImpl.java:196)
 at java.net.AbstractPlainSocketImpl.accept(AbstractPlainSocketImpl.java:451)
 at java.net.ServerSocket.implAccept(ServerSocket.java:569)
 at java.net.ServerSocket.accept(ServerSocket.java:537)
-at com.example.guardian_iot.MedicationHttpContractTest.withServer$lambda$10(MedicationHttpContractTest.kt:74)
-at com.example.guardian_iot.MedicationHttpContractTest$$ExternalSyntheticLambda1.run(D8$$SyntheticClass:0)
+at [paquete anterior].MedicationHttpContractTest.withServer$lambda$10(MedicationHttpContractTest.kt:74)
+at [paquete anterior].MedicationHttpContractTest$$ExternalSyntheticLambda1.run(D8$$SyntheticClass:0)
 at java.lang.Thread.run(Thread.java:1572)
-Execute com.example.guardian_iot.MedicationHttpContractTest.mismatchedActorInResponseDoesNotCountAsAcknowledgement: FAILED
+Execute [paquete anterior].MedicationHttpContractTest.mismatchedActorInResponseDoesNotCountAsAcknowledgement: FAILED
 java.util.concurrent.TimeoutException
 at java.util.concurrent.CompletableFuture.timedGet(CompletableFuture.java: java.util.concurrent.TimeoutException
 at java.util.concurrent.CompletableFuture.timedGet(CompletableFuture.java:1936)
 at java.util.concurrent.CompletableFuture.get(CompletableFuture.java:2071)
-at com.example.guardian_iot.MedicationHttpContractTest.withServer(MedicationHttpContractTest.kt:104)
-at com.example.guardian_iot.MedicationHttpContractTest.mismatchedActorInResponseDoesNotCountAsAcknowledgement(MedicationHttpContractTest.kt:54)
+at [paquete anterior].MedicationHttpContractTest.withServer(MedicationHttpContractTest.kt:104)
+at [paquete anterior].MedicationHttpContractTest.mismatchedActorInResponseDoesNotCountAsAcknowledgement(MedicationHttpContractTest.kt:54)
 
 java.util.concurrent.TimeoutException
 at java.util.concurrent.CompletableFuture.timedGet(CompletableFuture.java:1936)
 at java.util.concurrent.CompletableFuture.get(CompletableFuture.java:2071)
-at com.example.guardian_iot.MedicationHttpContractTest.withServer(MedicationHttpContractTest.kt:104)
-at com.example.guardian_iot.MedicationHttpContractTest.mismatchedActorInResponseDoesNotCountAsAcknowledgement(MedicationHttpContractTest.kt:54)
-Execute com.example.guardian_iot.MedicationHttpContractTest.missingActorColumnReturnsOriginalFailureWithoutRetryingAnAnonymousAction: FAILED
+at [paquete anterior].MedicationHttpContractTest.withServer(MedicationHttpContractTest.kt:104)
+at [paquete anterior].MedicationHttpContractTest.mismatchedActorInResponseDoesNotCountAsAcknowledgement(MedicationHttpContractTest.kt:54)
+Execute [paquete anterior].MedicationHttpContractTest.missingActorColumnReturnsOriginalFailureWithoutRetryingAnAnonymousAction: FAILED
 java.lang.AssertionError: java.lang.AssertionError: expected:<400> but was:<0>
 at org.junit.Assert.fail(Assert.java:89)
 at org.junit.Assert.failNotEquals(Assert.java:835)
 at org.junit.Assert.assertEquals(Assert.java:120)
 at org.junit.Assert.assertEquals(Assert.java:146)
-at com.example.guardian_iot.MedicationHttpContractTest.missingActorColumnReturnsOriginalFailureWithoutRetryingAnAnonymousAction$lambda$6(MedicationHttpContractTest.kt:62)
-at com.example.guardian_iot.MedicationHttpContractTest$$ExternalSyntheticLambda6.invoke(D8$$SyntheticClass:0)
-at com.example.guardian_iot.MedicationHttpContractTest.withServer(MedicationHttpContractTest.kt:103)
-at com.example.guardian_iot.MedicationHttpContractTest.missingActorColumnReturnsOriginalFailureWithoutRetryingAnAnonymousAction(MedicationHttpContractTest.kt:60)
+at [paquete anterior].MedicationHttpContractTest.missingActorColumnReturnsOriginalFailureWithoutRetryingAnAnonymousAction$lambda$6(MedicationHttpContractTest.kt:62)
+at [paquete anterior].MedicationHttpContractTest$$ExternalSyntheticLambda6.invoke(D8$$SyntheticClass:0)
+at [paquete anterior].MedicationHttpContractTest.withServer(MedicationHttpContractTest.kt:103)
+at [paquete anterior].MedicationHttpContractTest.missingActorColumnReturnsOriginalFailureWithoutRetryingAnAnonymousAction(MedicationHttpContractTest.kt:60)
 
 java.lang.AssertionError: expected:<400> but was:<0>
 at org.junit.Assert.fail(Assert.java:89)
 at org.junit.Assert.failNotEquals(Assert.java:835)
 at org.junit.Assert.assertEquals(Assert.java:120)
 at org.junit.Assert.assertEquals(Assert.java:146)
-at com.example.guardian_iot.MedicationHttpContractTest.missingActorColumnReturnsOriginalFailureWithoutRetryingAnAnonymousAction$lambda$6(MedicationHttpContractTest.kt:62)
-at com.example.guardian_iot.MedicationHttpContractTest$$ExternalSyntheticLambda6.invoke(D8$$SyntheticClass:0)
-at com.example.guardian_iot.MedicationHttpContractTest.withServer(MedicationHttpContractTest.kt:103)
-at com.example.guardian_iot.MedicationHttpContractTest.missingActorColumnReturnsOriginalFailureWithoutRetryingAnAnonymousAction(MedicationHttpContractTest.kt:60)
+at [paquete anterior].MedicationHttpContractTest.missingActorColumnReturnsOriginalFailureWithoutRetryingAnAnonymousAction$lambda$6(MedicationHttpContractTest.kt:62)
+at [paquete anterior].MedicationHttpContractTest$$ExternalSyntheticLambda6.invoke(D8$$SyntheticClass:0)
+at [paquete anterior].MedicationHttpContractTest.withServer(MedicationHttpContractTest.kt:103)
+at [paquete anterior].MedicationHttpContractTest.missingActorColumnReturnsOriginalFailureWithoutRetryingAnAnonymousAction(MedicationHttpContractTest.kt:60)
 > Task :app:connectedDebugAndroidTest FAILED
 
 FAILURE: Build failed with an exception.
 
 * What went wrong:
 Execution failed for task ':app:connectedDebugAndroidTest'.
-> There were failing tests. See the report at: file:///C:/Users/yaelg/Documents/Codex/2026-10-20/me-ayudas-a-hacer-cambios-a/work/tzina/app/build/reports/androidTests/connected/debug/index.html
+> There were failing tests. See the report at: file:///C:/Users/yaelg/Documents/Codex/2026-10-20/me-ayudas-a-hacer-cambios-a/work/[marca anterior]/app/build/reports/androidTests/connected/debug/index.html
 
 * Try:
 > Run with --stacktrace option to get the stack trace.

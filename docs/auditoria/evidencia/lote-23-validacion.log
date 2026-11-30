@@ -1,6 +1,6 @@
-TzindaApp - Lote 23: pgTAP de cuotas y privilegios (solo local)
+[marca anterior] - Lote 23: pgTAP de cuotas y privilegios (solo local)
 Fecha: 2026-11-03
-Rama: codex/auditoria-integral-tzinda
+Rama: codex/auditoria-integral-[marca anterior]
 
 Entorno: contenedor PostgreSQL local de Supabase, healthy. No había proyecto
 remoto vinculado. El proxy local no publicó 127.0.0.1:54322; psql se ejecutó

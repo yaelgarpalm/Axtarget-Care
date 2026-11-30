@@ -2,7 +2,7 @@
   "source": "app\\build\\test-results\\testDebugUnitTest",
   "suites": [
     {
-      "name": "com.example.guardian_iot.AlertLogicTest",
+      "name": "[paquete anterior].AlertLogicTest",
       "tests": "22",
       "failures": "0",
       "errors": "0",
@@ -10,7 +10,7 @@
       "timestamp": "2026-11-02T05:46:58.362Z"
     },
     {
-      "name": "com.example.guardian_iot.AuthInputPolicyTest",
+      "name": "[paquete anterior].AuthInputPolicyTest",
       "tests": "3",
       "failures": "0",
       "errors": "0",
@@ -18,7 +18,7 @@
       "timestamp": "2026-11-02T05:46:58.617Z"
     },
     {
-      "name": "com.example.guardian_iot.CameraPairingPolicyTest",
+      "name": "[paquete anterior].CameraPairingPolicyTest",
       "tests": "5",
       "failures": "0",
       "errors": "0",
@@ -26,7 +26,7 @@
       "timestamp": "2026-11-02T05:46:58.625Z"
     },
     {
-      "name": "com.example.guardian_iot.CareFeaturesPolicyTest",
+      "name": "[paquete anterior].CareFeaturesPolicyTest",
       "tests": "4",
       "failures": "0",
       "errors": "0",
@@ -34,7 +34,7 @@
       "timestamp": "2026-11-02T05:46:58.675Z"
     },
     {
-      "name": "com.example.guardian_iot.MedicationLabelCloudTest",
+      "name": "[paquete anterior].MedicationLabelCloudTest",
       "tests": "3",
       "failures": "0",
       "errors": "0",
@@ -42,7 +42,7 @@
       "timestamp": "2026-11-02T05:46:58.684Z"
     },
     {
-      "name": "com.example.guardian_iot.MedicationLabelParserTest",
+      "name": "[paquete anterior].MedicationLabelParserTest",
       "tests": "19",
       "failures": "0",
       "errors": "0",
@@ -50,7 +50,7 @@
       "timestamp": "2026-11-02T05:46:58.904Z"
     },
     {
-      "name": "com.example.guardian_iot.MedicationSchedulePolicyTest",
+      "name": "[paquete anterior].MedicationSchedulePolicyTest",
       "tests": "8",
       "failures": "0",
       "errors": "0",
@@ -58,7 +58,7 @@
       "timestamp": "2026-11-02T05:46:59.013Z"
     },
     {
-      "name": "com.example.guardian_iot.RealtimeLifecycleTest",
+      "name": "[paquete anterior].RealtimeLifecycleTest",
       "tests": "11",
       "failures": "0",
       "errors": "0",
@@ -66,7 +66,7 @@
       "timestamp": "2026-11-02T05:46:59.085Z"
     },
     {
-      "name": "com.example.guardian_iot.SmsPermissionPolicyTest",
+      "name": "[paquete anterior].SmsPermissionPolicyTest",
       "tests": "6",
       "failures": "0",
       "errors": "0",
@@ -74,7 +74,7 @@
       "timestamp": "2026-11-02T05:46:59.108Z"
     },
     {
-      "name": "com.example.guardian_iot.SyncSafetyTest",
+      "name": "[paquete anterior].SyncSafetyTest",
       "tests": "7",
       "failures": "0",
       "errors": "0",
@@ -82,7 +82,7 @@
       "timestamp": "2026-11-02T05:46:59.116Z"
     },
     {
-      "name": "com.example.guardian_iot.TzindaNavigationPolicyTest",
+      "name": "[paquete anterior].[marca anterior]NavigationPolicyTest",
       "tests": "13",
       "failures": "0",
       "errors": "0",

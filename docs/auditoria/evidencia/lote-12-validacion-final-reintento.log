@@ -93,21 +93,21 @@ Starting 67 tests on Medium_Phone_API_37.0(AVD) - 17
 
 Medium_Phone_API_37.0(AVD) - 17 Tests 9/67 completed. (0 skipped) (0 failed)
 
-com.example.guardian_iot.PasswordRecoveryTest > delayedExchangeShowsResetInTheRecreatedActivity[Medium_Phone_API_37.0(AVD) - 17] [31mFAILED [0m
+[paquete anterior].PasswordRecoveryTest > delayedExchangeShowsResetInTheRecreatedActivity[Medium_Phone_API_37.0(AVD) - 17] [31mFAILED [0m
 	java.lang.IllegalStateException: Requested a re-creation of Activity but didn't happen
 	at androidx.test.core.app.ActivityScenario.recreate(ActivityScenario.java:730)
 Medium_Phone_API_37.0(AVD) - 17 Tests 31/67 completed. (0 skipped) (1 failed)
 Medium_Phone_API_37.0(AVD) - 17 Tests 59/67 completed. (0 skipped) (1 failed)
 Tests on Medium_Phone_API_37.0(AVD) - 17 failed: There was 1 failure(s).
 Finished 67 tests on Medium_Phone_API_37.0(AVD) - 17
-Execute com.example.guardian_iot.PasswordRecoveryTest.delayedExchangeShowsResetInTheRecreatedActivity: FAILED
+Execute [paquete anterior].PasswordRecoveryTest.delayedExchangeShowsResetInTheRecreatedActivity: FAILED
 java.lang.IllegalStateException: java.lang.IllegalStateException: Requested a re-creation of Activity but didn't happen
 at androidx.test.core.app.ActivityScenario.recreate(ActivityScenario.java:730)
-at com.example.guardian_iot.PasswordRecoveryTest.delayedExchangeShowsResetInTheRecreatedActivity(PasswordRecoveryTest.kt:174)
+at [paquete anterior].PasswordRecoveryTest.delayedExchangeShowsResetInTheRecreatedActivity(PasswordRecoveryTest.kt:174)
 
 java.lang.IllegalStateException: Requested a re-creation of Activity but didn't happen
 at androidx.test.core.app.ActivityScenario.recreate(ActivityScenario.java:730)
-at com.example.guardian_iot.PasswordRecoveryTest.delayedExchangeShowsResetInTheRecreatedActivity(PasswordRecoveryTest.kt:174)
+at [paquete anterior].PasswordRecoveryTest.delayedExchangeShowsResetInTheRecreatedActivity(PasswordRecoveryTest.kt:174)
 
 > Task :app:connectedDebugAndroidTest FAILED
 
@@ -115,7 +115,7 @@ FAILURE: Build failed with an exception.
 
 * What went wrong:
 Execution failed for task ':app:connectedDebugAndroidTest'.
-> There were failing tests. See the report at: file:///C:/Users/yaelg/Documents/Codex/2026-10-20/me-ayudas-a-hacer-cambios-a/work/tzina/app/build/reports/androidTests/connected/debug/index.html
+> There were failing tests. See the report at: file:///C:/Users/yaelg/Documents/Codex/2026-10-20/me-ayudas-a-hacer-cambios-a/work/[marca anterior]/app/build/reports/androidTests/connected/debug/index.html
 
 * Try:
 > Run with --stacktrace option to get the stack trace.

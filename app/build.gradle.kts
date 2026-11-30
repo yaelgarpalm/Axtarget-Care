@@ -8,25 +8,25 @@ rootProject.file(".env.local").takeIf { it.isFile }?.forEachLine { line ->
         if (separator > 0) supabaseValues[entry.substring(0, separator).trim()] = entry.substring(separator + 1).trim().trim('"', '\'')
     }
 }
-val auditBuild = providers.gradleProperty("tzindaAudit").orNull == "true"
+val auditBuild = providers.gradleProperty("axtargetAudit").orNull == "true"
 fun configValue(name: String): String = if (auditBuild) "" else System.getenv(name)?.takeIf { it.isNotBlank() } ?: supabaseValues[name].orEmpty()
 fun buildConfigString(value: String): String = "\"${value.replace("\\", "\\\\").replace("\"", "\\\"")}\""
 
 android {
-    namespace = "com.example.guardian_iot"
+    namespace = "com.axtarget.care"
     compileSdk = 36
     defaultConfig {
-        applicationId = "com.guardian.tzindaapp.v2"
+        applicationId = "com.axtarget.care"
         if (auditBuild) applicationIdSuffix = ".audit"
         minSdk = 24
         targetSdk = 36
-        versionCode = 22
-        versionName = "2.1.18"
+        versionCode = 23
+        versionName = "2.1.19"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        buildConfigField("String", "SUPABASE_URL", buildConfigString(configValue("TZINDA_SUPABASE_URL")))
-        buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", buildConfigString(configValue("TZINDA_SUPABASE_PUBLISHABLE_KEY")))
-        buildConfigField("String", "SUPABASE_REDIRECT_URL", buildConfigString(configValue("TZINDA_SUPABASE_REDIRECT_URL").ifBlank { "com.guardian.tzindaapp.v2://auth-callback" }))
-        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", buildConfigString(configValue("TZINDA_GOOGLE_WEB_CLIENT_ID")))
+        buildConfigField("String", "SUPABASE_URL", buildConfigString(configValue("AXTARGET_SUPABASE_URL")))
+        buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", buildConfigString(configValue("AXTARGET_SUPABASE_PUBLISHABLE_KEY")))
+        buildConfigField("String", "SUPABASE_REDIRECT_URL", buildConfigString(configValue("AXTARGET_SUPABASE_REDIRECT_URL").ifBlank { "com.axtarget.care://auth-callback" }))
+        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", buildConfigString(configValue("AXTARGET_GOOGLE_WEB_CLIENT_ID")))
     }
     buildFeatures { buildConfig = true
         mlModelBinding = true

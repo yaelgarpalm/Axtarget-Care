@@ -1,9 +1,9 @@
-TzindaApp - Lote 22: reconciliación idempotente de eliminaciones
+[marca anterior] - Lote 22: reconciliación idempotente de eliminaciones
 Fecha: 2026-11-03
-Rama: codex/auditoria-integral-tzinda
+Rama: codex/auditoria-integral-[marca anterior]
 
 Comando ejecutado:
-  .\gradlew.bat :app:testDebugUnitTest :app:connectedDebugAndroidTest -PtzindaAudit=true --no-daemon
+  .\gradlew.bat :app:testDebugUnitTest :app:connectedDebugAndroidTest -P[marca anterior]Audit=true --no-daemon
 
 Resultado: BUILD SUCCESSFUL (5m 55s; código de salida 0).
 Unitarias: 111; fallos: 0; errores: 0; omitidas: 0.

@@ -1,0 +1,498 @@
+package com.axtarget.care
+
+import android.Manifest
+import android.content.*
+import android.content.pm.PackageManager
+import android.provider.ContactsContract
+import android.widget.Button
+import android.widget.EditText
+import android.widget.LinearLayout
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.filters.SdkSuppress
+import androidx.test.platform.app.InstrumentationRegistry
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.*
+import org.junit.Assert.*
+import org.junit.runner.RunWith
+import java.util.zip.ZipFile
+
+@RunWith(AndroidJUnit4::class)
+class NativeAppTest {
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val context get() = instrumentation.targetContext
+    private val names = listOf("axtarget_native", "FlutterSharedPreferences", "guardian_monitor_settings")
+    private lateinit var backups: Map<String, Map<String, *>>
+    private var activity: MainActivity? = null
+    @Before fun isolateData() {
+        assertFalse("Run on an idle test emulator", GuardianMonitorService.monitoring)
+        backups = names.associateWith { context.getSharedPreferences(it, 0).all.toMap() }
+        names.forEach { context.getSharedPreferences(it, 0).edit().clear().commit() }
+    }
+    @After fun restoreData() {
+        context.stopService(Intent(context, GuardianMonitorService::class.java))
+        activity?.let { instrumentation.runOnMainSync { it.finish() } }
+        instrumentation.waitForIdleSync()
+        backups.forEach { (name, values) ->
+            val editor = context.getSharedPreferences(name, 0).edit().clear()
+            values.forEach { (key, value) -> when (value) {
+                is String -> editor.putString(key, value)
+                is Boolean -> editor.putBoolean(key, value)
+                is Int -> editor.putInt(key, value)
+                is Long -> editor.putLong(key, value)
+                is Float -> editor.putFloat(key, value)
+                is Set<*> -> editor.putStringSet(key, value.filterIsInstance<String>().toSet())
+            } }
+            editor.commit()
+        }
+    }
+    @Test fun contactStorageSurvivesNewStoreAndRejectsInvalidReplacement() {
+        val store = AppStore(context)
+        val rows = (0..4).map { TrustedContact("Persona $it", "550000112$it") }
+        store.saveContacts(rows)
+        assertEquals(rows, AppStore(context).contacts())
+        assertThrows(IllegalArgumentException::class.java) { store.saveContacts(listOf(TrustedContact("Inválido", "123"))) }
+        assertEquals(rows, store.contacts())
+    }
+    @Test fun legacyFlutterContactsAndFullProfileAreMigratedOnce() {
+        val contacts = JSONArray().put(JSONObject().put("name", "Contacto heredado").put("phone", "+525500001122"))
+        val profile = JSONObject().put("fullName", "Persona heredada").put("allergies", "Dato de prueba")
+            .put("emergencyContactName", "Emergencia").put("emergencyContactPhone", "5500002233")
+            .put("dataConsent", true).put("locationConsent", true).put("dateOfBirth", "1950-05-10T00:00:00.000").put("phoneNumber", JSONObject.NULL)
+        context.getSharedPreferences("FlutterSharedPreferences", 0).edit()
+            .putString("flutter.trusted_contacts", contacts.toString()).putString("flutter.person_profile", profile.toString())
+            .putBoolean("flutter.dark_mode", true).commit()
+        val store = AppStore(context)
+        assertEquals("Contacto heredado", store.contacts().first().name)
+        assertEquals(profile.toString(), store.profile().toString())
+        assertEquals("", store.profile().text("phoneNumber"))
+        assertTrue(store.prefs.getBoolean("dark_mode", false))
+        assertTrue(store.prefs.getBoolean("include_location", false))
+        assertEquals("5500002233", store.recipients().first().phone)
+        store.saveContacts(listOf(TrustedContact("Nuevo", "5500003344")))
+        assertEquals("Nuevo", AppStore(context).contacts().first().name)
+    }
+    @Test fun saveFromTrustNetworkAndReopenActivity() {
+        val store = AppStore(context)
+        store.prefs.edit().putBoolean("contacts_offered", true).commit()
+        store.saveRole(AppStore.ROLE_WEARER)
+        activity = instrumentation.startActivitySync(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
+        instrumentation.runOnMainSync {
+            clickByDescription("Ajustes")
+            clickByDescription("Contactos de confianza. Tu red de confianza")
+            clickByDescription("Añadir contacto")
+            val root = activity!!.findViewById<android.view.View>(R.id.root)
+            root.findViewWithTag<EditText>("contact_name").setText("Contacto prueba")
+            root.findViewWithTag<EditText>("contact_phone").setText("+52 55 0000 1122")
+            clickByDescription("Guardar contacto")
+        }
+        assertEquals(listOf(TrustedContact("Contacto prueba", "+525500001122")), store.contacts())
+        instrumentation.runOnMainSync { activity!!.finish() }
+        instrumentation.waitForIdleSync()
+        activity = instrumentation.startActivitySync(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
+        instrumentation.runOnMainSync {
+            clickByDescription("Ajustes")
+            clickByDescription("Contactos de confianza. Tu red de confianza")
+            clickByDescription("Contacto prueba. +525500001122")
+            val root = activity!!.findViewById<android.view.View>(R.id.root)
+            assertEquals("+525500001122", root.findViewWithTag<EditText>("contact_phone").text.toString())
+        }
+    }
+
+    private fun clickByDescription(label: String) {
+        val root = activity!!.findViewById<android.view.View>(R.id.root)
+        val candidate = arrayListOf<android.view.View>()
+        root.findViewsWithText(candidate, label, android.view.View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION)
+        val match = candidate.single { it.contentDescription?.toString() == label && it.isShown && it.isClickable }
+        assertTrue(match.performClick())
+    }
+
+    @Test fun caregiverDeviceLinksViewRendersSharedDevicesAndRoutesCameraEvents() {
+        activity = instrumentation.startActivitySync(
+            Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        ) as MainActivity
+        var cameraEventsOpened = 0
+        instrumentation.runOnMainSync {
+            val screen = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+            val devices = listOf(
+                JSONObject().put("name", "Pulsera UNO Q").put("device_type", "wearable").put("last_signal_ms", 1_700_000_000_000L),
+                JSONObject().put("name", "Cámara sala").put("device_type", "camera"),
+            )
+            CaregiverDeviceLinksUi(
+                activity = activity!!,
+                design = AxTargetDesign(activity!!, dark = false, simple = false),
+                linked = true,
+                personName = "Teresa",
+                fetchedAt = System.currentTimeMillis(),
+                devices = devices,
+                deviceCopy = { AxTargetStatusCopy.device(DeviceConnectionState.REGISTERED, null) },
+                lastSignal = { it.optLong("last_signal_ms") },
+                onManageLink = {},
+                onOpenCameraEvents = { cameraEventsOpened++ },
+                onRefresh = {},
+                onOpenSupervision = {},
+            ).render(screen)
+            val matches = ArrayList<android.view.View>()
+            screen.findViewsWithText(matches, "EQUIPOS DE TERESA", android.view.View.FIND_VIEWS_WITH_TEXT)
+            assertTrue("La lista compartida debe mostrar su sección", matches.isNotEmpty())
+            matches.clear()
+            screen.findViewsWithText(matches, "Ver eventos de cámara", android.view.View.FIND_VIEWS_WITH_TEXT)
+            assertEquals("Debe mostrar la acción de eventos de cámara", 1, matches.size)
+            (matches.single() as Button).performClick()
+        }
+        assertEquals("La acción debe delegarse al host", 1, cameraEventsOpened)
+    }
+    @Test fun wearerCanOpenAlertHistoryAndHealthFromPrimaryNavigation() {
+        AppStore(context).saveRole(AppStore.ROLE_WEARER)
+        activity = instrumentation.startActivitySync(
+            Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        ) as MainActivity
+        instrumentation.runOnMainSync {
+            activity!!.findViewById<Button>(R.id.nav_activity).performClick()
+            assertTrue(activity!!.findViewById<Button>(R.id.nav_activity).isSelected)
+            clickByDescription("Historial completo. Consulta todos tus eventos")
+            val back = activity!!.findViewById<android.view.View>(R.id.app_bar_back)
+            assertEquals("Volver a Alertas", back.contentDescription)
+            back.performClick()
+            activity!!.findViewById<Button>(R.id.nav_health).performClick()
+            assertTrue(activity!!.findViewById<Button>(R.id.nav_health).isSelected)
+            clickByDescription("Medicamentos. Tomas y recordatorios")
+            assertEquals("Volver a Salud", back.contentDescription)
+        }
+    }
+
+    @Test fun firstRunKeepsAccessibleRolesAndResumesTheCaregiverTutorial() {
+        activity = instrumentation.startActivitySync(
+            Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        ) as MainActivity
+        instrumentation.runOnMainSync {
+            val intro = findText("Un poco más\nde tranquilidad.")
+            assertTrue(intro.isShown)
+            assertTrue(findText("Omitir").performClick())
+            val root = activity!!.findViewById<android.view.View>(R.id.root)
+            val descriptions = ArrayList<String>()
+            fun collect(view: android.view.View) {
+                view.contentDescription?.toString()?.let(descriptions::add)
+                if (view is android.view.ViewGroup) {
+                    for (index in 0 until view.childCount) collect(view.getChildAt(index))
+                }
+            }
+            collect(root)
+            val modeNames = descriptions.filter { it.startsWith("Elegir modo:") }
+            assertEquals("Cada perfil debe tener una etiqueta distinta", 3, modeNames.distinct().size)
+            assertTrue(modeNames.contains("Elegir modo: Persona protegida"))
+            assertTrue(modeNames.contains("Elegir modo: Cuidador"))
+            assertTrue(modeNames.contains("Elegir modo: Cámara independiente"))
+            clickByDescription("Elegir modo: Cuidador")
+            assertTrue(findText("1 de 3").isShown)
+            clickByDescription("Siguiente")
+            assertTrue(findText("2 de 3").isShown)
+            activity!!.finish()
+        }
+        instrumentation.waitForIdleSync()
+        activity = instrumentation.startActivitySync(
+            Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        ) as MainActivity
+        instrumentation.runOnMainSync {
+            assertTrue(findText("2 de 3").isShown)
+            clickByDescription("Siguiente")
+            assertTrue(findText("3 de 3").isShown)
+            clickByDescription("Ir a mi círculo")
+            assertTrue(findText("Tu círculo").isShown)
+            clickByDescription("Vincular persona")
+            assertTrue(findText("¿Dónde encuentro el código?").isShown)
+        }
+        assertFalse(AppStore(context).prefs.contains(FIRST_TUTORIAL_STEP))
+    }
+
+    private fun findText(label: String): android.widget.TextView {
+        val root = activity!!.findViewById<android.view.View>(R.id.root)
+        val matches = ArrayList<android.view.View>()
+        root.findViewsWithText(matches, label, android.view.View.FIND_VIEWS_WITH_TEXT)
+        return matches.filterIsInstance<android.widget.TextView>().first { it.text.toString() == label }
+    }
+    @Test fun profileEditorUsesOneClearPageTitle() {
+        AppStore(context).saveRole(AppStore.ROLE_WEARER)
+        activity = instrumentation.startActivitySync(
+            Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        ) as MainActivity
+        instrumentation.runOnMainSync {
+            clickByDescription("Ajustes")
+            clickByDescription("Mi perfil. Tu información")
+            val root = activity!!.findViewById<android.view.View>(R.id.root)
+            val oldTitle = ArrayList<android.view.View>()
+            root.findViewsWithText(oldTitle, "Mi perfil", android.view.View.FIND_VIEWS_WITH_TEXT)
+            assertTrue("El encabezado no repite el título",
+                oldTitle.filterIsInstance<android.widget.TextView>().count { it.text.toString() == "Mi perfil" } <= 1)
+            val pageTitle = ArrayList<android.view.View>()
+            root.findViewsWithText(pageTitle, "Tu información", android.view.View.FIND_VIEWS_WITH_TEXT)
+            assertTrue("La pantalla conserva un título de contenido claro", pageTitle.any {
+                it is android.widget.TextView && it.text.toString() == "Tu información"
+            })
+        }
+    }
+    @Test fun androidBackupsExcludeSharedPreferencesFromCloudAndDeviceTransfer() {
+        fun excludedScopes(resourceId: Int): Set<String> {
+            val parser = context.resources.getXml(resourceId)
+            val scopes = mutableSetOf<String>()
+            var scope = "legacy"
+            try {
+                while (parser.eventType != org.xmlpull.v1.XmlPullParser.END_DOCUMENT) {
+                    if (parser.eventType == org.xmlpull.v1.XmlPullParser.START_TAG) {
+                        when (parser.name) {
+                            "cloud-backup", "device-transfer" -> scope = parser.name
+                            "exclude" -> if (parser.getAttributeValue(null, "domain") == "sharedpref" &&
+                                parser.getAttributeValue(null, "path") == ".") scopes += scope
+                        }
+                    } else if (parser.eventType == org.xmlpull.v1.XmlPullParser.END_TAG &&
+                        (parser.name == "cloud-backup" || parser.name == "device-transfer")) {
+                        scope = "legacy"
+                    }
+                    parser.next()
+                }
+            } finally {
+                parser.close()
+            }
+            return scopes
+        }
+        assertEquals(setOf("legacy"), excludedScopes(R.xml.backup_rules))
+        assertEquals(setOf("cloud-backup", "device-transfer"), excludedScopes(R.xml.data_extraction_rules))
+    }
+    @Test fun unoQHttpsSettingsAreValidatedAndSavedAtomically() {
+        val store = AppStore(context)
+        val oldToken = "audit-token-initial-0123456789abcdef"
+        val newToken = "audit-token-replacement-0123456789abcdef"
+        val firstFingerprint = "11".repeat(32)
+        val secondFingerprint = "22".repeat(32)
+        store.saveArduinoConnectionSettings("https://192.168.18.35:8081/", firstFingerprint, oldToken)
+        assertEquals("https://192.168.18.35:8081", store.arduinoConnectionSettings().baseUrl)
+        assertEquals(firstFingerprint.uppercase(), store.arduinoConnectionSettings().certificateFingerprint)
+        assertEquals(oldToken, store.arduinoConnectionSettings().token)
+        assertFalse(store.prefs.getString("uno_q_api_token_encrypted", "").orEmpty().contains(oldToken))
+
+        assertThrows(IllegalArgumentException::class.java) {
+            store.saveArduinoConnectionSettings("http://192.168.18.35:8081", secondFingerprint, newToken)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            store.saveArduinoConnectionSettings("https://user@192.168.18.35:8081", secondFingerprint, newToken)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            store.saveArduinoConnectionSettings("https://192.168.18.35:8081", "bad-pin", newToken)
+        }
+        assertEquals("https://192.168.18.35:8081", store.arduinoConnectionSettings().baseUrl)
+        assertEquals(firstFingerprint.uppercase(), store.arduinoConnectionSettings().certificateFingerprint)
+        assertEquals(oldToken, store.arduinoConnectionSettings().token)
+
+        store.saveArduinoConnectionSettings("https://192.168.18.36:8081", secondFingerprint, newToken)
+        val saved = AppStore(context).arduinoConnectionSettings()
+        assertEquals("https://192.168.18.36:8081", saved.baseUrl)
+        assertEquals(secondFingerprint, saved.certificateFingerprint)
+        assertEquals(newToken, saved.token)
+    }
+    @Test fun cleartextNetworkPolicyAllowsOnlyTheAuditLoopbackHost() {
+        val policy = android.security.NetworkSecurityPolicy.getInstance()
+        assertTrue(policy.isCleartextTrafficPermitted("127.0.0.1"))
+        assertFalse(policy.isCleartextTrafficPermitted("example.com"))
+    }
+    @Test @SdkSuppress(minSdkVersion = 29)
+    fun realContactsProviderReturnsPhoneNumbersWithoutWritingFromApp() {
+        val resolver = context.contentResolver
+        instrumentation.uiAutomation.adoptShellPermissionIdentity(Manifest.permission.READ_CONTACTS, Manifest.permission.WRITE_CONTACTS)
+        var raw: android.net.Uri? = null
+        try {
+            raw = resolver.insert(ContactsContract.RawContacts.CONTENT_URI, ContentValues().apply { putNull("account_type"); putNull("account_name") })!!
+            val id = ContentUris.parseId(raw)
+            fun data(type: String, value: String) {
+                resolver.insert(ContactsContract.Data.CONTENT_URI, ContentValues().apply {
+                    put(ContactsContract.Data.RAW_CONTACT_ID, id); put(ContactsContract.Data.MIMETYPE, type)
+                    put(ContactsContract.Data.DATA1, value)
+                })
+            }
+            val name = "AxTarget prueba nativa 2026"
+            data(ContactsContract.CommonDataKinds.StructuredName.CONTENT_ITEM_TYPE, name)
+            data(ContactsContract.CommonDataKinds.Phone.CONTENT_ITEM_TYPE, "55 0000 1122")
+            data(ContactsContract.CommonDataKinds.Phone.CONTENT_ITEM_TYPE, "+52 55 0000 2233")
+            data(ContactsContract.CommonDataKinds.Phone.CONTENT_ITEM_TYPE, "123")
+            val phones = ContactsRepository.read(resolver).filter { it.name == name }.map { it.phone }.toSet()
+            assertEquals(setOf("5500001122", "+525500002233"), phones)
+        } finally {
+            raw?.let { resolver.delete(it.buildUpon().appendQueryParameter(ContactsContract.CALLER_IS_SYNCADAPTER, "true").build(), null, null) }
+            instrumentation.uiAutomation.dropShellPermissionIdentity()
+        }
+    }
+    @Test fun callbacksAreDeduplicatedAndHistoryPersists() {
+        val store = AppStore(context)
+        assertTrue(store.acceptCallback("incident|phone|0|sent"))
+        assertFalse(store.acceptCallback("incident|phone|0|sent"))
+        assertTrue(store.acceptCallback("incident|phone|0|delivered"))
+        store.event("SMS de prueba confirmado", "incident")
+        assertEquals("SMS de prueba confirmado", AppStore(context).events().getJSONObject(0).getString("message"))
+    }
+    @Test @SdkSuppress(minSdkVersion = 29)
+    fun countdownCanBeCancelledWithoutQueuingSms() {
+        val store = AppStore(context)
+        store.saveContacts(listOf(TrustedContact("Prueba cancelación", "5500001122")))
+        store.prefs.edit().putBoolean("contacts_offered", true).putBoolean("calls_enabled", false).commit()
+        instrumentation.uiAutomation.grantRuntimePermission(context.packageName, Manifest.permission.SEND_SMS)
+        if (android.os.Build.VERSION.SDK_INT >= 33) instrumentation.uiAutomation.grantRuntimePermission(context.packageName, Manifest.permission.POST_NOTIFICATIONS)
+        activity = instrumentation.startActivitySync(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
+        instrumentation.runOnMainSync {
+            activity!!.startForegroundService(Intent(context, GuardianMonitorService::class.java)
+                .setAction(GuardianMonitorService.ACTION_TEST).putExtra("user_visible", true))
+        }
+        val until = android.os.SystemClock.elapsedRealtime() + 5_000
+        while (store.prefs.getString("pending_id", "").isNullOrEmpty() && android.os.SystemClock.elapsedRealtime() < until) android.os.SystemClock.sleep(50)
+        assertFalse(store.prefs.getString("pending_id", "").isNullOrEmpty())
+        instrumentation.runOnMainSync { activity!!.startService(Intent(context, GuardianMonitorService::class.java).setAction(GuardianMonitorService.ACTION_CANCEL)) }
+        instrumentation.waitForIdleSync()
+        val cancelledUntil = android.os.SystemClock.elapsedRealtime() + 3_000
+        while (!store.prefs.getString("pending_id", "").isNullOrEmpty() && android.os.SystemClock.elapsedRealtime() < cancelledUntil) android.os.SystemClock.sleep(50)
+        assertTrue(store.prefs.getString("pending_id", "").isNullOrEmpty())
+        val events = store.events()
+        assertFalse((0 until events.length()).any { events.getJSONObject(it).optString("message").contains("SMS solicitado") || events.getJSONObject(it).optString("message").startsWith("Alerta:") })
+    }
+    private fun startInterceptedService(): GuardianMonitorService {
+        instrumentation.uiAutomation.grantRuntimePermission(context.packageName, Manifest.permission.SEND_SMS)
+        instrumentation.uiAutomation.grantRuntimePermission(context.packageName, Manifest.permission.CALL_PHONE)
+        instrumentation.uiAutomation.grantRuntimePermission(context.packageName, Manifest.permission.READ_PHONE_STATE)
+        if (android.os.Build.VERSION.SDK_INT >= 33) instrumentation.uiAutomation.grantRuntimePermission(context.packageName, Manifest.permission.POST_NOTIFICATIONS)
+        AppStore(context).prefs.edit().putBoolean("contacts_offered", true).commit()
+        activity = instrumentation.startActivitySync(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
+        instrumentation.runOnMainSync {
+            activity!!.startForegroundService(Intent(context, GuardianMonitorService::class.java)
+                .setAction(GuardianMonitorService.ACTION_UPDATE).putExtra("user_visible", true))
+        }
+        val until = android.os.SystemClock.elapsedRealtime() + 10_000
+        while (GuardianMonitorService.instance == null && android.os.SystemClock.elapsedRealtime() < until) android.os.SystemClock.sleep(50)
+        return checkNotNull(GuardianMonitorService.instance)
+    }
+    private fun injectDrop(service: GuardianMonitorService) {
+        instrumentation.runOnMainSync {
+            val now = android.os.SystemClock.elapsedRealtime()
+            for (offset in 0L..100L step 20) service.acceptSensorSample(0.8, now + offset)
+            service.acceptSensorSample(24.0, now + 140)
+            for (offset in 160L..460L step 20) service.acceptSensorSample(9.81, now + offset)
+        }
+    }
+    @Test @SdkSuppress(minSdkVersion = 29)
+    fun detectedDropWaitsTwentySecondsThenRequestsSmsAndCallWithoutSmsConfirmation() {
+        val store = AppStore(context)
+        val contacts = listOf(TrustedContact("Primero", "5500001122"), TrustedContact("Segundo", "5500002233"))
+        store.saveContacts(contacts)
+        // An old disabled-calls preference must not defeat the new mandatory fall protocol.
+        store.prefs.edit().putBoolean("calls_enabled", false).commit()
+        val service = startInterceptedService()
+        val sms = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val calls = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val firstAction = java.util.concurrent.atomic.AtomicLong(0)
+        instrumentation.runOnMainSync {
+            service.smsTransportOverride = SmsTransport { contact, _ ->
+                firstAction.compareAndSet(0, android.os.SystemClock.elapsedRealtime())
+                sms.add(contact.phone)
+                if (contact == contacts[1]) throw IllegalStateException("simulated SMS failure")
+                // Deliberately never deliver a sent callback for the first SMS.
+            }
+            service.callTransportOverride = { calls.add(it.phone) }
+        }
+        val started = android.os.SystemClock.elapsedRealtime()
+        injectDrop(service)
+        assertFalse(store.prefs.getString("pending_id", "").isNullOrEmpty())
+        val wallLeft = store.prefs.getLong("pending_deadline", 0) - System.currentTimeMillis()
+        assertTrue("A full 20-second cancellation window", wallLeft in 19_000..20_000)
+        android.os.SystemClock.sleep(19_000)
+        assertTrue(sms.isEmpty()); assertTrue(calls.isEmpty())
+        val until = started + 25_000
+        while ((calls.isEmpty() || sms.size < 2) && android.os.SystemClock.elapsedRealtime() < until) android.os.SystemClock.sleep(50)
+        assertEquals(contacts.map { it.phone }, sms.toList())
+        assertEquals(listOf(contacts[0].phone), calls.toList())
+        assertTrue("Nothing may dispatch before the countdown", firstAction.get() - started >= 20_000)
+        assertTrue("Do not wait another 30 seconds for SMS callbacks", android.os.SystemClock.elapsedRealtime() - started < 25_000)
+        assertTrue(store.prefs.getString("pending_id", "").isNullOrEmpty())
+    }
+    @Test @SdkSuppress(minSdkVersion = 29)
+    fun cancellingDetectedDropPreventsBothActionsEvenAfterDeadline() {
+        val store = AppStore(context)
+        store.saveContacts(listOf(TrustedContact("Cancelación", "5500001122")))
+        val service = startInterceptedService()
+        val actions = java.util.concurrent.atomic.AtomicInteger(0)
+        instrumentation.runOnMainSync {
+            service.smsTransportOverride = SmsTransport { _, _ -> actions.incrementAndGet() }
+            service.callTransportOverride = { actions.incrementAndGet() }
+        }
+        injectDrop(service)
+        assertFalse(store.prefs.getString("pending_id", "").isNullOrEmpty())
+        instrumentation.runOnMainSync {
+            service.onStartCommand(Intent(context, GuardianMonitorService::class.java).setAction(GuardianMonitorService.ACTION_CANCEL), 0, 100)
+        }
+        android.os.SystemClock.sleep(21_000)
+        assertEquals(0, actions.get())
+        assertTrue(store.prefs.getString("pending_id", "").isNullOrEmpty())
+    }
+    @Test @SdkSuppress(minSdkVersion = 29)
+    fun expiredCountdownIsRecoveredWithoutWaitingAnotherTwentySeconds() {
+        val store = AppStore(context)
+        store.saveContacts(listOf(TrustedContact("Recuperación", "5500001122")))
+        val service = startInterceptedService()
+        val actions = java.util.concurrent.atomic.AtomicInteger(0)
+        instrumentation.runOnMainSync {
+            service.smsTransportOverride = SmsTransport { _, _ -> actions.incrementAndGet() }
+            service.callTransportOverride = { actions.incrementAndGet() }
+            store.prefs.edit().putString("pending_id", "interrupted-test")
+                .putLong("pending_deadline", System.currentTimeMillis() - 1_000).commit()
+            service.onStartCommand(null, 0, 101)
+            service.onStartCommand(null, 0, 102)
+        }
+        assertEquals("Exactly one SMS and one call, no duplicate restart", 2, actions.get())
+    }
+    @Test @SdkSuppress(minSdkVersion = 29)
+    fun walkingAndLightHandSwingDoNotStartCountdownOrDispatch() {
+        val store = AppStore(context)
+        store.saveContacts(listOf(TrustedContact("Movimiento normal", "5500001122")))
+        val service = startInterceptedService()
+        val actions = java.util.concurrent.atomic.AtomicInteger(0)
+        instrumentation.runOnMainSync {
+            service.smsTransportOverride = SmsTransport { _, _ -> actions.incrementAndGet() }
+            service.callTransportOverride = { actions.incrementAndGet() }
+            val now = android.os.SystemClock.elapsedRealtime()
+            for (i in 0..1_500) {
+                val phase = i % 50
+                val value = when {
+                    phase <= 3 -> 0.8 // brief hand swing: only 60 ms
+                    phase == 4 -> 18.0
+                    i % 500 == 275 -> 31.0 // isolated step/bump spike
+                    else -> 9.81 + 3 * kotlin.math.sin(i * .25)
+                }
+                service.acceptSensorSample(value, now + i * 20L)
+            }
+        }
+        assertTrue(store.prefs.getString("pending_id", "").isNullOrEmpty())
+        assertTrue(store.prefs.getString("dispatch_id", "").isNullOrEmpty())
+        assertEquals(0, actions.get())
+    }
+    @Test @SdkSuppress(minSdkVersion = 29)
+    fun settingsKeepRoleAndAdvancedPermissionControlsOutOfTheMainSettingsScreen() {
+        instrumentation.uiAutomation.grantRuntimePermission(context.packageName, Manifest.permission.SEND_SMS)
+        val store = AppStore(context)
+        store.prefs.edit().putBoolean("contacts_offered", true).putBoolean("sms_permission_requested", false).commit()
+        store.saveRole(AppStore.ROLE_WEARER)
+        activity = instrumentation.startActivitySync(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
+        instrumentation.runOnMainSync {
+            clickByDescription("Ajustes")
+            val settingsRoot = activity!!.findViewById<android.view.View>(R.id.root)
+            assertNull(settingsRoot.findViewWithTag<android.widget.TextView>("sms_permission_status"))
+            assertNull(settingsRoot.findViewWithTag<Button>("enable_sms"))
+            val labels = ArrayList<android.view.View>()
+            settingsRoot.findViewsWithText(labels, "Cambiar modo de este teléfono", android.view.View.FIND_VIEWS_WITH_TEXT)
+            assertTrue(labels.isEmpty())
+        }
+        assertFalse("Grant status must come from Android, not a preference", store.prefs.getBoolean("sms_permission_requested", false))
+    }
+    @Test fun apkContainsNoFlutterRuntimeAndNoExportedSmsReceiver() {
+        ZipFile(context.applicationInfo.sourceDir).use { zip ->
+            assertFalse(zip.entries().asSequence().any { it.name.contains("libflutter.so") || it.name.startsWith("assets/flutter_assets/") })
+        }
+        @Suppress("DEPRECATION")
+        val receiver = context.packageManager.getReceiverInfo(ComponentName(context, SmsStatusReceiver::class.java), PackageManager.GET_META_DATA)
+        assertFalse(receiver.exported)
+    }
+}

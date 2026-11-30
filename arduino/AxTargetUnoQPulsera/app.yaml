@@ -1,0 +1,7 @@
+name: AxTarget UNO Q Pulsera
+icon: 🛡️
+description: Lee MAX30102 y MPU6050 y envía pulso, SpO2 y caídas a AxTarget Care por BLE y HTTPS local.
+ports:
+  - 8081
+bricks:
+  - axtarget_ble: {}

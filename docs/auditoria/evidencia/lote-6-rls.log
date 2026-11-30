@@ -16,8 +16,8 @@ a22cb17b3b93: Pull complete
 Digest: sha256:eda7c5e68719e9c8287e78c017118407b48df904a51c935f5ab6098b8c0bc6bc
 Status: Downloaded newer image for public.ecr.aws/supabase/pg_prove:3.36
 public.ecr.aws/supabase/pg_prove:3.36
-psql:/Users/yaelg/Documents/Codex/2026-10-20/me-ayudas-a-hacer-cambios-a/work/tzina/supabase/tests/medication_authorization.test.sql:2: NOTICE:  extension "pgtap" already exists, skipping
-/Users/yaelg/Documents/Codex/2026-10-20/me-ayudas-a-hacer-cambios-a/work/tzina/supabase/tests/medication_authorization.test.sql .. ok
+psql:/Users/yaelg/Documents/Codex/2026-10-20/me-ayudas-a-hacer-cambios-a/work/[marca anterior]/supabase/tests/medication_authorization.test.sql:2: NOTICE:  extension "pgtap" already exists, skipping
+/Users/yaelg/Documents/Codex/2026-10-20/me-ayudas-a-hacer-cambios-a/work/[marca anterior]/supabase/tests/medication_authorization.test.sql .. ok
 All tests successful.
 Files=1, Tests=31,  0 wallclock secs ( 0.02 usr +  0.00 sys =  0.02 CPU)
 Result: PASS

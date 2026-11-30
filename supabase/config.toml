@@ -18,7 +18,7 @@ schema_paths = []
 [auth]
 enabled = true
 site_url = "http://localhost:3000"
-additional_redirect_urls = ["com.guardian.tzindaapp.v2://auth-callback"]
+additional_redirect_urls = ["com.axtarget.care://auth-callback"]
 enable_signup = true
 jwt_expiry = 3600
 enable_refresh_token_rotation = true
@@ -30,5 +30,5 @@ double_confirm_changes = true
 enable_confirmations = false
 
 [auth.email.template.confirmation]
-subject = "Tu código para verificar TzindaApp"
+subject = "Tu código para verificar AxTarget Care"
 content_path = "./supabase/templates/confirmation_otp.html"

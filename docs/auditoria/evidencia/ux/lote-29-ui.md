@@ -1,6 +1,6 @@
 # Revisión visual de interfaz y navegación
 
-Revisión manual en el AVD Medium_Phone_API_37.0, con el APK `com.guardian.tzindaapp.v2.audit` y una sesión local sin credenciales de servicios. Las capturas muestran el modo de persona protegida. No se inició monitoreo ni se activó SOS.
+Revisión manual en el AVD Medium_Phone_API_37.0, con el APK `[identificador Android anterior]` y una sesión local sin credenciales de servicios. Las capturas muestran el modo de persona protegida. No se inició monitoreo ni se activó SOS.
 
 ## Hallazgos y cambios
 

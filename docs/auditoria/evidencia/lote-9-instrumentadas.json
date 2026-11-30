@@ -2,7 +2,7 @@
   "source": "app/build/outputs/androidTest-results/connected/debug",
   "suites": [
     {
-      "name": "com.example.guardian_iot.LocationSharingTest",
+      "name": "[paquete anterior].LocationSharingTest",
       "tests": "10",
       "failures": "0",
       "errors": "0",
@@ -10,7 +10,7 @@
       "timestamp": "2026-11-02T18:39:49"
     },
     {
-      "name": "com.example.guardian_iot.MedicationHttpContractTest",
+      "name": "[paquete anterior].MedicationHttpContractTest",
       "tests": "5",
       "failures": "0",
       "errors": "0",
@@ -18,7 +18,7 @@
       "timestamp": "2026-11-02T18:39:49"
     },
     {
-      "name": "com.example.guardian_iot.MedicationAuthorizationTest",
+      "name": "[paquete anterior].MedicationAuthorizationTest",
       "tests": "9",
       "failures": "0",
       "errors": "0",
@@ -26,7 +26,7 @@
       "timestamp": "2026-11-02T18:39:49"
     },
     {
-      "name": "com.example.guardian_iot.AccountStorageTest",
+      "name": "[paquete anterior].AccountStorageTest",
       "tests": "4",
       "failures": "0",
       "errors": "0",
@@ -34,7 +34,7 @@
       "timestamp": "2026-11-02T18:39:49"
     },
     {
-      "name": "com.example.guardian_iot.ProfileIsolationTest",
+      "name": "[paquete anterior].ProfileIsolationTest",
       "tests": "4",
       "failures": "0",
       "errors": "0",
@@ -42,7 +42,7 @@
       "timestamp": "2026-11-02T18:39:49"
     },
     {
-      "name": "com.example.guardian_iot.MedicationDatabaseTest",
+      "name": "[paquete anterior].MedicationDatabaseTest",
       "tests": "7",
       "failures": "0",
       "errors": "0",
@@ -50,7 +50,7 @@
       "timestamp": "2026-11-02T18:39:49"
     },
     {
-      "name": "com.example.guardian_iot.CareFeaturePersistenceTest",
+      "name": "[paquete anterior].CareFeaturePersistenceTest",
       "tests": "3",
       "failures": "0",
       "errors": "0",

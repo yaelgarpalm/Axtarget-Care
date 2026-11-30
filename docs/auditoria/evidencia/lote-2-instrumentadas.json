@@ -2,7 +2,7 @@
   "source": "app\\build\\outputs\\androidTest-results\\connected\\debug",
   "suites": [
     {
-      "name": "com.example.guardian_iot.MedicationDatabaseTest",
+      "name": "[paquete anterior].MedicationDatabaseTest",
       "tests": "7",
       "failures": "0",
       "errors": "0",
@@ -10,7 +10,7 @@
       "timestamp": "2026-11-02T05:47:44"
     },
     {
-      "name": "com.example.guardian_iot.CareFeaturePersistenceTest",
+      "name": "[paquete anterior].CareFeaturePersistenceTest",
       "tests": "3",
       "failures": "0",
       "errors": "0",

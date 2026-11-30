@@ -15,8 +15,8 @@ if (-not [int]::TryParse($smtpPortText, [ref]$smtpPort) -or $smtpPort -lt 1 -or 
 $smtpUser = Read-Host 'Usuario SMTP [Enter = apikey]'
 if ([string]::IsNullOrWhiteSpace($smtpUser)) { $smtpUser = 'apikey' }
 $senderAddress = Read-Host 'Correo remitente verificado en tu proveedor'
-$senderName = Read-Host 'Nombre remitente (Enter para TzindaApp)'
-if ([string]::IsNullOrWhiteSpace($senderName)) { $senderName = 'TzindaApp' }
+$senderName = Read-Host 'Nombre remitente (Enter para AxTarget Care)'
+if ([string]::IsNullOrWhiteSpace($senderName)) { $senderName = 'AxTarget Care' }
 
 $patSecure = Read-Host 'Supabase Personal Access Token (no se mostrara)' -AsSecureString
 $smtpPassSecure = Read-Host 'Twilio SendGrid API Key con Mail Send (no se mostrara)' -AsSecureString
@@ -41,10 +41,10 @@ try {
         smtp_user = $smtpUser
         smtp_pass = $smtpPass
         smtp_sender_name = $senderName
-        mailer_subjects_confirmation = 'Tu código para verificar TzindaApp'
+        mailer_subjects_confirmation = 'Tu código para verificar AxTarget Care'
         mailer_templates_confirmation_content = @'
 <div style="font-family: Arial, sans-serif; color: #1c1c15; max-width: 520px; margin: 0 auto;">
-  <h2>Verifica tu correo en TzindaApp</h2>
+  <h2>Verifica tu correo en AxTarget Care</h2>
   <p>Escribe este código en la app para confirmar tu cuenta:</p>
   <p style="font-size: 32px; font-weight: 700; letter-spacing: 8px;">{{ .Token }}</p>
   <p>Si no solicitaste crear una cuenta, puedes ignorar este mensaje.</p>
