@@ -60,17 +60,18 @@ I²S 16 kHz mono → bloques de 512 muestras (32 ms) → Alkove Spot (spot-q4.mc
 - **Umbral:** umbrales de Lex para español (`anywhere=-1.18`, `pause=-1.95`) más
   el margen del control de sensibilidad 50–95 (`(sensibilidad − 70) × 0,01`).
   El score **no** es una probabilidad calibrada.
-- **Compuerta:** exige pico RMS ≥ 180 y ≥ 1,5× el fondo de los últimos ~4 s,
-  intervalo de 8 s, disparo inmediato si el score supera el umbral en 0,20 y
-  segunda detección en 3,5 s si es borderline.
-- **Activación:** una detección aceptada dispara la misma ruta que la ayuda
-  manual: evento `voice_help_detected`, pantalla de solicitud, tono y
-  notificación BLE inmediata, **sin exigir confirmación táctil**.
+- **Compuerta:** exige pico RMS ≥ 180 y ≥ 1,5× el fondo de los últimos ~4 s
+  e intervalo de 8 s; una sola detección aceptada dispara la alerta de
+  inmediato, igual que una caída (pantalla con cuenta de 20 s para cancelar).
+- **Activación:** una detección aceptada llama a `start_alert` igual que una
+  caída: evento `voice_help_detected` (tipo 2), pantalla roja «¿Estás bien?»
+  con cuenta de 20 s, «Estoy bien» / «Enviar alerta ahora», tono y aviso BLE
+  inmediato, **sin exigir confirmación táctil**.
 - **Validación:** en placa se detectaron las 5 frases con PCM de 16 kHz y, con
-  el micrófono real, el motor generó un candidato de «ayuda» que la compuerta
-  dejó esperando confirmación (sensibilidad 82 %). No hay campaña con personas
-  ni ruido real; la falsa activación previa a los umbrales nuevos no se
-  reprodujo en estas pruebas ni se revalidó en campo.
+  el micrófono real y «ayuda» por el altavoz interno, la detección inició la
+  alerta tipo 2 (confianza 831); se canceló a los 4,5 s sin toque real,
+  pendiente de revisar. No hay campaña con personas ni ruido real; la falsa
+  activación previa a los umbrales nuevos no se reprodujo ni se revalidó en campo.
 
 ### 1.4 Comunicación
 
@@ -157,7 +158,7 @@ Después de cada fase se compila y se corrigen los errores antes de avanzar.
 | Riesgo | Probabilidad | Impacto | Mitigación |
 | --- | --- | --- | --- |
 | Umbrales de caída no calibrados para el QMI8658 real | Media | Alto | Misma escala (±8 g → 4096 LSB/g); calibración inicial y registro de eventos para ajuste; pruebas host con señales sintéticas |
-| Ruido del micrófono integrado | Media | Medio | Compuerta de nivel (pico RMS frente al fondo), confirmación de candidatos borderline, umbral configurable e intervalo de 8 s; validación pendiente con voces y ruido reales |
+| Ruido del micrófono integrado | Media | Medio | Compuerta de nivel (pico RMS frente al fondo), umbral configurable e intervalo de 8 s; una detección aceptada dispara la alerta con 20 s para cancelar; validación pendiente con voces y ruido reales |
 | Modelo de voz sin datos propios | Alta | Medio | Alkove Spot preentrenado (5 frases); el botón manual y las caídas siguen operativos; falta medir falsos positivos y omisiones con personas |
 | Memoria PSRAM insuficiente para LVGL + audio | Baja | Alto | Buffers parciales, colas acotadas, PSRAM octal configurada |
 | Conflictos en el bus I²C (táctil, RTC, IMU, MAX) | Media | Medio | Mutex único por bus, 400 kHz, acceso exclusivo por transacción |

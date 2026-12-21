@@ -66,26 +66,24 @@ int main(void)
     axt_voice_gate_set_threshold(&g, 200);
     CHECK(axt_voice_gate_get_threshold(&g) == 95, "el umbral se limita a 95");
 
-    printf("score borderline necesita confirmación\n");
+    printf("una sola detección dispara la alerta, igual que una caída\n");
     axt_voice_gate_init(&g);
-    CHECK(axt_voice_gate_evaluate(&g, 3, -1.05f, ANYWHERE, 1200, 80, 1000) ==
-              AXT_VOICE_GATE_WAIT_CONFIRM,
-          "score borderline no dispara solo");
-    CHECK(axt_voice_gate_evaluate(&g, 3, -1.02f, ANYWHERE, 1200, 80, 2500) ==
+    CHECK(axt_voice_gate_evaluate(&g, 3, -1.17f, ANYWHERE, 1200, 80, 1000) ==
               AXT_VOICE_GATE_ACCEPT,
-          "segunda detección dentro de 3,5 s confirma");
-
-    printf("confirmación caducada\n");
+          "score apenas sobre el umbral dispara de inmediato");
     axt_voice_gate_init(&g);
+    axt_voice_gate_set_threshold(&g, 82);
     CHECK(axt_voice_gate_evaluate(&g, 4, -1.05f, ANYWHERE, 1200, 80, 1000) ==
-              AXT_VOICE_GATE_WAIT_CONFIRM,
-          "primer borderline queda pendiente");
-    CHECK(axt_voice_gate_evaluate(&g, 4, -1.05f, ANYWHERE, 1200, 80, 1000 + 3501) ==
-              AXT_VOICE_GATE_WAIT_CONFIRM,
-          "pasado 3,5 s la repetición vuelve a quedar pendiente, no confirma");
-    CHECK(axt_voice_gate_evaluate(&g, 4, -1.05f, ANYWHERE, 1200, 80, 1000 + 5000) ==
               AXT_VOICE_GATE_ACCEPT,
-          "una repetición cercana a la segunda sí confirma");
+          "al 82% un score -1.05 sobre umbral -1.06 dispara de inmediato");
+    CHECK(axt_voice_gate_evaluate(&g, 4, -1.19f, PAUSE, 1200, 80, 12000) ==
+              AXT_VOICE_GATE_ACCEPT,
+          "al 82% un score -1.19 sobre umbral de pausa -1.83 dispara de inmediato");
+    axt_voice_gate_init(&g);
+    axt_voice_gate_set_threshold(&g, 82);
+    CHECK(axt_voice_gate_evaluate(&g, 4, -1.07f, ANYWHERE, 1200, 80, 1000) ==
+              AXT_VOICE_GATE_NONE,
+          "al 82% un score -1.07 bajo umbral -1.06 no dispara");
 
     printf("nivel de audio y ruido de fondo\n");
     axt_voice_gate_init(&g);

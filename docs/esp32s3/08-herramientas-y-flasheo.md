@@ -67,8 +67,9 @@ a `data/`: se flashea a la partición `voice_model` (0x510000, 3 MiB) como se
 indica en el apartado 5. El firmware compila la librería
 `components/alkove_spot/lib/libalkove_spot_esp.a` y mapea los pesos desde flash.
 Reconoce «ayuda», «necesito ayuda», «auxilio», «me siento mal» y «necesito
-asistencia», con compuerta de nivel/ruido y confirmación de candidatos
-borderline; la precisión con personas y ruido de campo no está validada. Las herramientas
+asistencia», con compuerta de nivel/ruido y disparo inmediato de la misma
+alerta que una caída; la precisión con personas y ruido de campo no está
+validada. Las herramientas
 `tools/voice_model/train_voice_model.py` son del prototipo MFCC heredado y no
 evalúan a Alkove Spot.
 
@@ -170,11 +171,11 @@ El error exacto `DEVELOPER_ERROR`, una pantalla que vuelve sin sesión o un mens
 
 ## 8. Pruebas y límites
 
-- `test/host`: 74 comprobaciones (falldet 15, pipeline de voz heredado 19, compuerta de voz 21, protocolo BLE 19) sobre módulos portables; sin placa.
+- `test/host`: 73 comprobaciones (falldet 15, pipeline de voz heredado 19, compuerta de voz 20, protocolo BLE 19) sobre módulos portables; sin placa.
 - `idf.py build` con ESP-IDF 5.5.4: compila el firmware, no prueba sensores reales.
 - `./gradlew :app:testDebugUnitTest`: 142 pruebas, 139 pasan; 3 fallos preexistentes en `MedicationLabelParserTest`. `BleProtocolTest` 8/8.
 - `./gradlew :app:assembleDebug`: compila el APK de depuración.
-- Observado en placa (COM5): flasheo (`app-flash`), arranque estable, pantalla, táctil (init), QMI8658, audio, carga de Alkove Spot y anuncio BLE «AxTarget S3». En pruebas acústicas internas, el motor detectó las 5 frases con PCM de 16 kHz y el micrófono real produjo un candidato de «ayuda» al reproducir la voz por el altavoz integrado. El TTS del PC no llegó al micrófono en ese montaje. MAX30102 sin conectar en esa prueba.
+- Observado en placa (COM5): flasheo (`app-flash`), arranque estable, pantalla, táctil (init), QMI8658, audio, carga de Alkove Spot y anuncio BLE «AxTarget S3». En pruebas acústicas internas, el motor detectó las 5 frases con PCM de 16 kHz y la detección de «ayuda» con el micrófono real (voz por el altavoz integrado) inició la alerta tipo 2, igual que una caída. El TTS del PC no llegó al micrófono en ese montaje. MAX30102 sin conectar en esa prueba.
 - Teléfono y placa reales: necesarios para Google, callback del navegador, BLE/ACK/eventos, táctil recorriendo R01–R20, MAX30102, caídas y voz reales, Wi-Fi/HTTPS y batería.
 - El modelo de voz no está validado con personas ni con ruido real, ni es un sistema de emergencia certificado; ver [07-matriz-pruebas.md](07-matriz-pruebas.md).
 

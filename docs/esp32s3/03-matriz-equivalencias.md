@@ -25,7 +25,7 @@ contra el firmware `firmware/esp32s3_axtarget_care/`.
 | Wi-Fi | red del entorno Linux | STA opcional; sin credenciales la radio queda apagada (sin AP por defecto); credenciales por BLE `NET` y reinicio | Nuevo comportamiento |
 | Alerta acústica | (no existía en la placa) | `axt_audio_alert()` por PCM5101 + amplificador | **Nuevo** |
 | Pantalla e interacción | (no existía) | `axt_ui` LVGL 8.3, vistas R01–R20 de Figma y ajuste de hora, 412 × 412 circular | **Nuevo**; falta revisión visual en placa |
-| Detección de voz | (no existía) | `axt_voice` + Alkove Spot español preentrenado (local, sin Internet); «ayuda», «necesito ayuda», «auxilio», «me siento mal», «necesito asistencia»; compuerta de nivel/ruido y confirmación | **Nuevo**; validado en placa con PCM/TTS; precisión con personas sin medir |
+| Detección de voz | (no existía) | `axt_voice` + Alkove Spot español preentrenado (local, sin Internet); «ayuda», «necesito ayuda», «auxilio», «me siento mal», «necesito asistencia»; compuerta de nivel/ruido y disparo inmediato de la alerta igual que una caída | **Nuevo**; validado en placa con PCM y alerta tipo 2; precisión con personas sin medir |
 | Hora y fecha | reloj del Linux del UNO Q | RTC PCF85063A + ajuste por BLE `TIME` o pantalla de hora | Equivalente |
 | Batería | (dependía del hardware) | ADC GPIO8 con calibración por eFuse; estado de carga no disponible | Equivalente; sin medir |
 | Arduino Bridge / contenedores Docker | Linux del UNO Q | **Eliminado**: no hay bridge, ni Linux, ni Python en el dispositivo | Retirado |
@@ -43,7 +43,7 @@ contra el firmware `firmware/esp32s3_axtarget_care/`.
 | Riesgo | Impacto | Mitigación |
 |---|---|---|
 | Umbrales de caída ajustados sin campaña física | Falsos positivos o caídas no detectadas | Campaña de caídas controladas y actividades diarias; ajustar `impacto_mg`, `impacto_directo_mg`, `quieto_rango_mg`, `giro_min_deg` |
-| Precisión de voz en condiciones reales | Cinco frases cubiertas; probado en placa con PCM y voz por el altavoz interno, sin personas ni ruido reales | Probar con distintos hablantes, distancias y ruido antes de depender de las alertas; ajustar sensibilidad y, si hace falta, ampliar con un modelo propio |
+| Precisión de voz en condiciones reales | Cinco frases cubiertas; probado en placa con PCM y voz por el altavoz interno (disparó la alerta tipo 2), sin personas ni ruido reales | Probar con distintos hablantes, distancias y ruido antes de depender de las alertas; la compuerta exige nivel sobre el fondo y una detección dispara la alerta con 20 s para cancelar; ajustar sensibilidad si hace falta |
 | Cobertura limitada de frases | Solo se reconocen cinco expresiones fijas; el habla espontánea no se interpreta | Documentado en [06-modelo-voz.md](06-modelo-voz.md); el botón manual y las caídas siguen operativos |
 | Dirección del QMI8658 (`0x6B`/`0x6A`) | El IMU no responde y no hay caídas | Ya respondió en `0x6B` en la prueba de COM5; el firmware registra el fallo y sigue funcionando si falta |
 | Táctil SPD2010 en modo BIOS/CPU | Pantalla sin interacción | El driver envía la secuencia de arranque; inicializó en COM5, falta prueba táctil guiada |

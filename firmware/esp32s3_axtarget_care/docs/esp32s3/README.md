@@ -29,11 +29,11 @@ requiere revisión visual en el reloj físico.
 
 | Entrega | Estado | Nota |
 |---|---|---|
-| Firmware ESP32-S3 | Compila y flasheado en COM5 | ESP-IDF 5.5.4; `idf.py build` OK (`0x22bd10` B, 46 % libre); flasheo con `app-flash`; arranque observado sin reinicios |
+| Firmware ESP32-S3 | Compila y flasheado en COM5 | ESP-IDF 5.5.4; `idf.py build` OK (`0x22bc60` B, 46 % libre); flasheo con `app-flash`; arranque observado sin reinicios |
 | Interfaz táctil LVGL (20 vistas Figma + hora) | Adaptada a R01–R20 de Figma; reposo con reloj y ajuste de hora | Área segura circular y dibujo DMA interno; falta revisión visual directa en el reloj real |
 | MAX30102 (BPM, SpO₂, dedo, calidad) | Implementado | Pendiente de conexión física del sensor; el firmware lo muestra sin lectura |
 | Detección de caídas con QMI8658 | Implementado | Probado con señales sintéticas en el host, no con personas |
-| Detección de voz | Alkove Spot español preentrenado | «ayuda», «necesito ayuda», «auxilio», «me siento mal» y «necesito asistencia»; motor y compuerta validados en placa con PCM/TTS; falta validación con personas y ruido |
+| Detección de voz | Alkove Spot español preentrenado | «ayuda», «necesito ayuda», «auxilio», «me siento mal» y «necesito asistencia»; en placa la detección por micrófono real inició la alerta tipo 2 (como una caída); falta validación con personas y ruido |
 | Modelo de IA | Spot español preentrenado (Apache-2.0) | Se mapea desde partición `voice_model`; detalles en [06-modelo-voz.md](06-modelo-voz.md) |
 | Protocolo BLE | Implementado y documentado | La app sincroniza la hora al conectar, confirma eventos con `ACK` y consulta HTTPS; falta validar en un teléfono |
 | App Android | Integrada (`BleProtocol`, `Esp32S3BleClient`, `Esp32S3LocalAuth`, tarjeta de dispositivo, eventos y polling HTTPS) | `:app:testDebugUnitTest` 139/142 (3 fallos preexistentes ajenos); `:app:assembleDebug` OK; falta validar en un teléfono |

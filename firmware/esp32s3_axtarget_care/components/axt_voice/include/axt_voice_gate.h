@@ -7,9 +7,11 @@
  *   1. score >= umbral efectivo (umbral del variante + ajuste de sensibilidad);
  *   2. nivel de audio: el pico de RMS de la ventana debe superar un mínimo
  *      absoluto y un margen sobre el ruido de fondo reciente;
- *   3. intervalo refractario de 8 s entre alertas aceptadas;
- *   4. un score claro dispara de inmediato; un score borderline necesita una
- *      segunda detección en 3,5 s (reduce falsos positivos por un pico aislado).
+ *   3. intervalo refractario de 8 s entre alertas aceptadas.
+ *
+ * Una detección aceptada dispara la alerta de inmediato, igual que una caída:
+ * pantalla roja «¿Estás bien?» con cuenta de 20 s para cancelar, tono, evento
+ * y aviso BLE. No exige una segunda frase ni confirmación táctil.
  *
  * C puro, sin dependencias de ESP-IDF, para poder probarlo en el PC.
  * Los umbrales son heurísticos y están documentados en 06-modelo-voz.md.
@@ -27,13 +29,10 @@ extern "C" {
 #define AXT_VOICE_GATE_MIN_RMS 180U
 #define AXT_VOICE_GATE_SNR_NUM 3U          /* pico >= fondo * 3/2 (1,5x) */
 #define AXT_VOICE_GATE_SNR_DEN 2U
-#define AXT_VOICE_GATE_CONFIRM_MARGIN 0.20f
-#define AXT_VOICE_GATE_CONFIRM_MS 3500U
 #define AXT_VOICE_GATE_COOLDOWN_MS 8000U
 
 typedef enum {
     AXT_VOICE_GATE_NONE = 0,       /* score por debajo del umbral efectivo */
-    AXT_VOICE_GATE_WAIT_CONFIRM,   /* borderline: espera una segunda detección */
     AXT_VOICE_GATE_ACCEPT,         /* disparar la alerta */
     AXT_VOICE_GATE_REJECT_LEVEL,   /* voz demasiado baja para el ruido de fondo */
     AXT_VOICE_GATE_REJECT_COOLDOWN /* ya hubo una alerta hace menos de 8 s */
@@ -41,9 +40,6 @@ typedef enum {
 
 typedef struct {
     uint8_t threshold_percent; /* 50..95 */
-    bool pending;
-    uint8_t pending_word;
-    uint32_t pending_ms;
     bool has_accept;
     uint32_t last_accept_ms;
 } axt_voice_gate_t;

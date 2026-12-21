@@ -7,9 +7,6 @@ void axt_voice_gate_init(axt_voice_gate_t *gate)
 {
     if (gate == NULL) return;
     gate->threshold_percent = AXT_VOICE_GATE_DEFAULT_THRESHOLD;
-    gate->pending = false;
-    gate->pending_word = 0;
-    gate->pending_ms = 0;
     gate->has_accept = false;
     gate->last_accept_ms = 0;
 }
@@ -31,24 +28,13 @@ float axt_voice_gate_threshold(const axt_voice_gate_t *gate, float variant_thres
     return variant_threshold + ((float)(percent - 70) * 0.01f);
 }
 
-static axt_voice_gate_result_t accept(axt_voice_gate_t *gate, uint32_t now_ms)
-{
-    gate->pending = false;
-    gate->has_accept = true;
-    gate->last_accept_ms = now_ms;
-    return AXT_VOICE_GATE_ACCEPT;
-}
-
 axt_voice_gate_result_t axt_voice_gate_evaluate(axt_voice_gate_t *gate, uint8_t word,
                                                 float score, float variant_threshold,
                                                 uint16_t peak_rms, uint16_t background_rms,
                                                 uint32_t now_ms)
 {
+    (void)word;
     if (gate == NULL) return AXT_VOICE_GATE_NONE;
-
-    if (gate->pending && (uint32_t)(now_ms - gate->pending_ms) > AXT_VOICE_GATE_CONFIRM_MS) {
-        gate->pending = false;
-    }
 
     const float effective = axt_voice_gate_threshold(gate, variant_threshold);
     if (score < effective) return AXT_VOICE_GATE_NONE;
@@ -65,26 +51,16 @@ axt_voice_gate_result_t axt_voice_gate_evaluate(axt_voice_gate_t *gate, uint8_t 
         return AXT_VOICE_GATE_REJECT_COOLDOWN;
     }
 
-    if (score >= effective + AXT_VOICE_GATE_CONFIRM_MARGIN) {
-        return accept(gate, now_ms);
-    }
-
-    /* Score borderline: una segunda detección dentro de la ventana confirma. */
-    if (gate->pending) {
-        return accept(gate, now_ms);
-    }
-
-    gate->pending = true;
-    gate->pending_word = word;
-    gate->pending_ms = now_ms;
-    return AXT_VOICE_GATE_WAIT_CONFIRM;
+    /* Igual que una caída: una detección aceptada dispara la alerta de inmediato. */
+    gate->has_accept = true;
+    gate->last_accept_ms = now_ms;
+    return AXT_VOICE_GATE_ACCEPT;
 }
 
 const char *axt_voice_gate_result_name(axt_voice_gate_result_t result)
 {
     switch (result) {
     case AXT_VOICE_GATE_ACCEPT: return "aceptada";
-    case AXT_VOICE_GATE_WAIT_CONFIRM: return "esperando_confirmacion";
     case AXT_VOICE_GATE_REJECT_LEVEL: return "rechazada_nivel";
     case AXT_VOICE_GATE_REJECT_COOLDOWN: return "rechazada_intervalo";
     default: return "nada";

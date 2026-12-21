@@ -93,10 +93,10 @@ el resto de funciones.
 Alkove Spot `esphome-v0.1.0` (Apache-2.0) en
 `components/alkove_spot/data/spot-q4.mcu` (2 860 168 B, partición `voice_model`).
 Reconoce «ayuda», «necesito ayuda», «auxilio», «me siento mal» y «necesito
-asistencia», con compuerta de nivel/ruido, intervalo de 8 s y confirmación de
-candidatos borderline. En placa se validó con PCM de 16 kHz (5 frases) y con el
-micrófono real frente al altavoz interno; la precisión con personas y ruido
-reales no está validada. Detalle y procedimiento en [06-modelo-voz.md](06-modelo-voz.md).
+asistencia», con compuerta de nivel/ruido, intervalo de 8 s y disparo
+inmediato de la misma alerta que una caída. En placa se validó con PCM de
+16 kHz (5 frases) y con el micrófono real frente al altavoz interno (alerta
+tipo 2 iniciada); la precisión con personas y ruido reales no está validada. Detalle y procedimiento en [06-modelo-voz.md](06-modelo-voz.md).
 
 ## 5. App Android
 

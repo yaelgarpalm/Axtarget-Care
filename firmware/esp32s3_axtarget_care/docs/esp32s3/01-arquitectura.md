@@ -102,6 +102,7 @@ continúa y el estado se refleja en la UI y en los bits de `STATUS`.
   pantalla de hora.
 - La placa no expone el estado de carga: el bit `AXT_STATUS_CHARGING` queda a 0.
 - El modelo de voz reconoce «ayuda», «necesito ayuda», «auxilio», «me siento mal»
-  y «necesito asistencia», con compuerta de nivel/ruido; la precisión real
-  depende de la validación con personas y ruido de campo.
+  y «necesito asistencia», con compuerta de nivel/ruido; una detección aceptada
+  dispara la misma alerta que una caída. La precisión real depende de la
+  validación con personas y ruido de campo.
 - Las lecturas de BPM y SpO₂ son experimentales, no certificadas.
