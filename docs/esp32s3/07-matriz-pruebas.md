@@ -1,0 +1,114 @@
+# Pruebas y validación
+
+Última ejecución de pruebas automatizadas: **20–21 de diciembre de 2026**.
+Distingue lo comprobado por compilación o prueba en PC de lo observado en la
+placa física (COM5) y de lo que sigue pendiente en hardware.
+
+## Resumen de ejecución
+
+| Prueba | Entorno | Resultado | Notas |
+|---|---|---|---|
+| Compilación del firmware | ESP-IDF v5.5.4, Windows | **OK** | `idf.py build`; binario de app `0x22bd10` bytes (2 276 624 B), 46 % libre; flasheado con `idf.py -p COM5 app-flash` |
+| Pruebas host del firmware | PC, gcc (w64devkit) | **74 comprobaciones, 0 fallos** | `falldet` 15, `voice` heredado 19, `voice_gate` 21, `ble_proto` 19 |
+| Autotest de la herramienta de voz heredada | PC, Python | **OK** | `train_voice_model.py --selftest`; no evalúa Alkove Spot |
+| Pruebas unitarias Android | Gradle / JVM | **142 pruebas: 139 pasan, 3 fallan** | Fallos preexistentes en `MedicationLabelParserTest`, ajenos a esta integración; `BleProtocolTest` 8/8 |
+| APK debug Android | Gradle | **BUILD SUCCESSFUL** | `app-debug.apk` (136 294 696 B) con configuración local |
+| Modelo Alkove Spot | verificación de archivos | **OK** | `spot-q4.mcu` 2 860 168 B, SHA-256 `6f7f52a2…c9687e`; librería `libalkove_spot_esp.a` SHA-256 `02ad0de8…32c21` |
+
+## Pruebas host (`test/host`)
+
+No requieren ESP-IDF ni placa. Compilan los módulos portables:
+
+- `test_falldet.c` (15 comprobaciones): caída completa confirmada, impacto
+  directo, golpe sin caída libre con postura igual (descartada), movimiento
+  durante la quietud (descartada), giro continuo sin cambio de postura
+  (descartada), ausencia de impacto dentro de la ventana, reinicio y referencia
+  de postura. Son **señales sintéticas**, no caídas reales.
+- `test_voice.c` (19): pipeline MFCC/modelo/votación heredado del prototipo;
+  se conserva para regresión de las herramientas, pero el firmware usa Alkove
+  Spot.
+- `test_voice_gate.c` (21): compuerta de decisión (score contra umbral efectivo,
+  margen de sensibilidad, nivel mínimo y relación con el fondo, intervalo de
+  8 s, disparo inmediato y confirmación de borderline, vencimiento de la
+  ventana de 3,5 s y candidatos de palabras distintas).
+- `test_ble.c` (19): serialización/parseo de los paquetes heredados y
+  extendidos (STATUS, VITALS, EVENTS, ACK, CONFIG, TIME, COMMAND, NET).
+
+## Pruebas Android
+
+- `BleProtocolTest` (8 pruebas): parseo de `STATUS`, `VITALS`, `EVENTS` y
+  `NET`, construcción de paquetes `CONFIG`, `TIME`, `ACK` y credenciales de
+  red, con longitudes y valores little-endian.
+- `:app:testDebugUnitTest`: 142 pruebas, 139 correctas. Los 3 fallos de
+  `MedicationLabelParserTest` ya existían antes de esta integración y no se
+  tocaron.
+- `:app:assembleDebug`: compila el APK con la app del repositorio más la
+  integración ESP32-S3 (`BleProtocol`, `Esp32S3BleClient`, `Esp32S3LocalAuth`,
+  tarjeta de dispositivo, eventos y polling HTTPS).
+- No se ejecutaron pruebas instrumentadas ni en teléfono físico.
+
+## Pruebas en la placa física (COM5, registros previos)
+
+Estas observaciones provienen del monitor serie de la placa durante las
+sesiones de flasheo y arranque documentadas en
+[10-diagnostico-reinicios.md](10-diagnostico-reinicios.md):
+
+| Ítem | Resultado observado | Estado |
+|---|---|---|
+| Flasheo | `idf.py -p COM5 flash` correcto | OK |
+| Arranque estable | > 60 s sin reinicios en la observación serial | OK |
+| Pantalla SPD2010 412 × 412 | Inicializa y dibuja | OK (sin revisión visual completa de las 20 vistas) |
+| Táctil SPD2010 | Inicializa | Pendiente de prueba táctil guiada |
+| QMI8658 | Inicializa (±8 g, ±512 dps, ODR 60 Hz) y calibra | OK; falta campaña de caídas reales |
+| MAX30102 | **No respondía** (`0x57` sin ACK) en la prueba | Pendiente de conectar el sensor y verificar Part ID `0x15` |
+| Audio (micrófono/altavoz) | Inicializa; tono interno de 1 kHz captado por el micrófono (~17 000 RMS, con recorte) y voz TTS reproducida por el altavoz integrado captada por el micrófono | OK en prueba acústica interna; pendiente con personas |
+| Modelo de voz Alkove Spot | Cargado desde `voice_model`; PCM de 16 kHz con las 5 frases (6 eventos, mejor score 0,001); micrófono real con «ayuda» por el altavoz interno: candidato −1,664 con umbral efectivo −1,830 (82 %), la compuerta quedó en `esperando_confirmacion` | Motor y 5 frases OK en placa; **sin validación con personas ni ruido real**; la falsa activación previa no se reprodujo ni se revalidó en campo |
+| BLE | Anuncia `AxTarget S3` | OK; pendiente emparejar y probar eventos/ACK con teléfono |
+
+## Matriz de pruebas por área
+
+| Área | Prueba hecha | Tipo | Resultado |
+|---|---|---|---|
+| 1. Pantalla | `idf.py build` + arranque en COM5 (panel SPD2010 y LVGL) | Hardware | Inicializa; falta revisión visual de R01–R20 |
+| 2. Táctil | Inicialización en COM5 | Hardware | Inicializa; falta pulsar cada botón |
+| 3. MAX30102 | Inicialización en COM5; `test_falldet` no aplica | Hardware | Sin lectura: sensor no conectado; pendiente |
+| 4. QMI8658 | Inicialización, lectura y calibración en COM5 | Hardware | OK en init; lecturas reales pendientes de registro |
+| 5. Algoritmo de caídas | `test_falldet` (15 comprobaciones, señales sintéticas) | Unitario | Pasa; faltan caídas reales y falsos positivos (ADL) |
+| 6. Clasificación de voz | Compilación; `test_voice_gate` (21); `test_voice` heredado; en placa: 5 frases con PCM de 16 kHz, captura del micrófono y candidato con voz por el altavoz interno | Compilación + hardware + unitario | Motor, 5 frases y compuerta evaluados en placa; precisión con personas/ruido **no medida** |
+| 7. BLE | `test_ble` (19) en host; anuncio en COM5 | Unitario + hardware | Anuncio OK; sin prueba con teléfono |
+| 8. Wi-Fi / HTTPS | Revisión de código y compilación; sin credenciales en la placa de prueba | — | Pendiente de configurar red y probar `curl` |
+| 9. Batería | Revisión del ADC/calibración; sin medida con multímetro | — | Pendiente de medición |
+| 10. Eventos en Android | `BleProtocolTest` 8/8; compilación de la app | Unitario | Pasa; pendiente recepción real en teléfono |
+| 11. Supabase | Sin cambios en backend; compilación Android | — | Pendiente de prueba con cuenta y red |
+| 12. Alertas | Flujo de alertas existente invocado desde `GuardianMonitorService`; compilación | Código + compilación | Pendiente de prueba extremo a extremo |
+
+## Pruebas de falsos positivos y negativos
+
+| Caso | Cómo se probó | Resultado |
+|---|---|---|
+| Caída válida (libre + impacto + quietud + cambio de postura) | `test_falldet` sintético | Confirma caída |
+| Impacto directo sin caída libre | `test_falldet` sintético | Confirma si hay quietud y cambio de postura |
+| Golpe/golpe fuerte con postura igual (falso positivo) | `test_falldet` sintético | Descartado por postura |
+| Movimiento tras impacto (falso positivo) | `test_falldet` sintético | Descartado por movimiento |
+| Giro continuo sin cambio de postura (equipo en mano) | `test_falldet` sintético | Descartado por movimiento (giroscopio) |
+| Caída libre sin impacto (falso positivo) | `test_falldet` sintético | Vuelve a normal sin evento |
+| Voz de emergencia real (personas) | No probada en campo | **Pendiente** |
+| Frases con voz TTS (5 frases) | PCM de 16 kHz al motor en la placa + grabación del micrófono con la voz por el altavoz integrado | 5 frases detectadas con PCM; «ayuda» detectada por el motor en la captura (Python −1,02…−1,46; ESP candidato −1,66) |
+| TTS del PC hacia el micrófono | Reproducción en el PC y captura de 6 s del micrófono | Sin voz en la captura: el audio del PC no llegó al micrófono en ese montaje |
+| Conversación normal / ruido ambiental (falso positivo de voz) | No medida con personas ni ruido real; se observó 1 falsa activación previa con umbrales anteriores | **Pendiente** |
+
+## Lo que no está validado
+
+- Las 20 vistas de Figma y el reposo **no se revisaron visualmente** en el reloj
+  físico tras el último cambio de interfaz.
+- No hay campaña de caídas controladas ni de actividades diarias.
+- No hay medición de precisión de voz (sensibilidad, falsos positivos por hora)
+  con hablantes reales, distancias y ruido. Solo se probó con voz TTS y el
+  altavoz integrado; en ese montaje la compuerta dejó el candidato en
+  `esperando_confirmacion` con la sensibilidad del 82 % y no se disparó alerta.
+- No hay prueba de extremo a extremo con teléfono Android emparejado: eventos,
+  ACK, hora, alertas, sincronización Supabase ni aviso a contactos.
+- No hay prueba con Wi-Fi, mDNS, HTTPS con huella, ni medición de autonomía o
+  de carga de batería.
+- La placa no expone el estado de carga del cargador; no se probó la gestión
+  energética en reposo real.

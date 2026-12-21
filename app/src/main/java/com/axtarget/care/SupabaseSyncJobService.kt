@@ -192,6 +192,13 @@ private class SupabaseSyncRunner(context: Context) {
                 existingArdId, ardFallback, "arduino-uno-q", "Arduino UNO Q · puente de datos", "arduino", "unknown"
             )
 
+            val existingEsp32Id = byLogicalId["esp32s3-axtarget-care"]
+            val esp32Fallback = existingEsp32Id
+                ?: if (allExistingIds.contains(store.esp32DeviceId())) java.util.UUID.randomUUID().toString() else store.esp32DeviceId()
+            val esp32Id = backend.registerOrUpdateDevice(
+                existingEsp32Id, esp32Fallback, "esp32s3-axtarget-care", "Pulsera ESP32-S3 · AxTarget Care", "wearable", "unknown"
+            )
+
             val existingCamId = byLogicalId["camera-phone-local"]
             val camFallback = existingCamId
                 ?: if (allExistingIds.contains(store.cameraDeviceId())) java.util.UUID.randomUUID().toString() else store.cameraDeviceId()
@@ -214,6 +221,7 @@ private class SupabaseSyncRunner(context: Context) {
                 .putString("fall_sensor_device_id", fallId)
                 .putString("wearable_device_id", wearId)
                 .putString("arduino_device_id", ardId)
+                .putString("esp32s3_device_id", esp32Id)
                 .putString("local_camera_device_id", camId)
                 .apply()
             }

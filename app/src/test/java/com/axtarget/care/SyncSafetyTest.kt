@@ -19,7 +19,8 @@ class SyncSafetyTest {
                 RemoteSnapshot.download(
                     medications = { listOf("cached") },
                     intakes = { error("HTTP $status or timeout") },
-                    apply = { _: List<String>, _: List<String> -> applied = true },
+                    prescriptions = { emptyList<String>() },
+                    apply = { _: List<String>, _: List<String>, _: List<String> -> applied = true },
                 )
             }
             assertFalse(applied)
@@ -55,8 +56,8 @@ class SyncSafetyTest {
 
     @Test fun validEmptySnapshotIsApplied() {
         var applied = false
-        RemoteSnapshot.download({ emptyList<String>() }, { emptyList<String>() }) { a, b ->
-            assertTrue(a.isEmpty() && b.isEmpty()); applied = true
+        RemoteSnapshot.download({ emptyList<String>() }, { emptyList<String>() }, { emptyList<String>() }) { a, b, c ->
+            assertTrue(a.isEmpty() && b.isEmpty() && c.isEmpty()); applied = true
         }
         assertTrue(applied)
     }

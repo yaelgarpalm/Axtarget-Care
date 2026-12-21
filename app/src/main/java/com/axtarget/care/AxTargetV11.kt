@@ -548,7 +548,9 @@ internal class AxTargetV11(
                 AlertDialog.Builder(activity).setTitle("Opciones de zona")
                     .setMultiChoiceItems(arrayOf("Seguimiento activo", "Compartir con el cuidador"), values) { _, index, checked -> values[index] = checked }
                     .setNegativeButton("Cancelar", null).setPositiveButton("Aplicar") { _, _ ->
-                        selected = selected.copy(enabled = values[0], shared = values[1])
+                        val title = name.text.toString().trim().ifBlank { selected.name }
+                        selected = selected.copy(name = title.take(100), enabled = values[0], shared = values[1])
+                        onSave(selected)
                     }.show()
             })
     }

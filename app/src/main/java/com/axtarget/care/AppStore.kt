@@ -172,6 +172,7 @@ class AppStore(context: Context) {
     }
 
     fun arduinoDeviceId(): String = stableDeviceId("arduino_device_id")
+    fun esp32DeviceId(): String = stableDeviceId("esp32s3_device_id")
     fun fallSensorDeviceId(): String = stableDeviceId("fall_sensor_device_id")
     fun wearableDeviceId(): String = stableDeviceId("wearable_device_id")
     fun cameraDeviceId(): String = stableDeviceId("local_camera_device_id")

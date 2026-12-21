@@ -1,0 +1,57 @@
+flowchart TB
+    %% Capas: app Android (arriba), firmware (centro), hardware (abajo)
+    APP1["Esp32S3BleClient<br/>+ BleProtocol + ACK"]
+    APP2["Sondeo HTTPS<br/>pinning SHA-256"]
+    APP3["GuardianMonitorService<br/>alertas SMS y llamada"]
+    APP4["UnoQBleClient<br/>sin cambios"]
+    SB["Supabase<br/>sincronización opcional"]
+
+    BLE["axt_ble<br/>NimBLE · servicios 6b9f0001 / 6b9f0010"]
+    NET["axt_net<br/>Wi-Fi STA/AP · HTTPS :8081"]
+    MAIN["main.c<br/>orquestación · tareas"]
+    UI["axt_ui<br/>LVGL · 6 pantallas"]
+    VOICE["axt_voice<br/>VAD + MFCC + MLP int8"]
+    FALL["axt_falldet<br/>libre → impacto → quietud"]
+    EVT["axt_events<br/>NVS"]
+    AUD["axt_audio<br/>I2S1 mic · I2S0 tonos"]
+    BOARD["axt_board<br/>I2C + mutex + TCA9554"]
+
+    LCD["LCD QSPI 412x412<br/>SPD2010 + táctil"]
+    MAX["MAX30102 0x57<br/>pulso y SpO2"]
+    IMU["QMI8658 0x6B<br/>acelerómetro y giro"]
+    MIC["Micrófono I2S1"]
+    SPK["PCM5101 I2S0"]
+    BAT["Batería ADC GPIO8"]
+
+    APP1 <-->|"BLE heredado + extendido"| BLE
+    APP2 <-->|"HTTPS /api/v1/sensor"| NET
+    APP3 --- APP1
+    APP3 --- APP2
+    APP4 -.->|compatibilidad| BLE
+    APP3 -.->|sync opcional| SB
+
+    MAIN --- BLE
+    MAIN --- NET
+    MAIN --- UI
+    MAIN --- VOICE
+    MAIN --- FALL
+    MAIN --- EVT
+    BOARD --- MAIN
+
+    MAX ---|I2C| BOARD
+    IMU ---|I2C| BOARD
+    BAT --- BOARD
+    LCD --- UI
+    MIC --- AUD
+    AUD --- SPK
+    AUD --- VOICE
+
+    classDef app fill:#FFF4CC,stroke:#F1C24A,color:#0D0D0D
+    classDef fw fill:#E3ECFB,stroke:#0047AB,color:#0D0D0D
+    classDef hw fill:#E8F5EE,stroke:#087846,color:#0D0D0D
+    classDef ext fill:#F4F5F9,stroke:#526063,color:#0D0D0D
+
+    class APP1,APP2,APP3,APP4 app
+    class BLE,NET,MAIN,UI,VOICE,FALL,EVT,AUD,BOARD fw
+    class LCD,MAX,IMU,MIC,SPK,BAT hw
+    class SB ext

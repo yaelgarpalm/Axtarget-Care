@@ -33,6 +33,7 @@ La aplicación es experimental. Sus detecciones y comunicaciones pueden fallar; 
 - [Requisitos](#requisitos)
 - [Compilar y ejecutar](#compilar-y-ejecutar)
 - [Configurar la autenticación y la sincronización](#configurar-la-autenticación-y-la-sincronización)
+- [Pulsera ESP32-S3-Touch-LCD-1.46](#pulsera-esp32-s3-touch-lcd-146)
 - [Estructura del proyecto](#estructura-del-proyecto)
 - [Validación y límites conocidos](#validación-y-límites-conocidos)
 - [Descargas](#descargas)
@@ -74,6 +75,7 @@ Las imágenes muestran pantallas Android con datos de prueba. La ubicación que 
 
 - La sección de salud presenta lecturas disponibles de frecuencia cardíaca y SpO₂.
 - La conexión con la pulsera Arduino UNO Q utiliza Bluetooth LE. Las lecturas físicas requieren una pulsera compatible, encendida y dentro del alcance.
+- También se puede conectar la pulsera **ESP32-S3-Touch-LCD-1.46**: pulso y SpO₂ con MAX30102, detección de caídas con QMI8658, solicitud de ayuda por voz en español, pantalla táctil propia y Wi-Fi opcional. Ver [Pulsera ESP32-S3-Touch-LCD-1.46](#pulsera-esp32-s3-touch-lcd-146).
 
 ### Medicamentos y OCR local
 
@@ -145,9 +147,47 @@ Esta edición usa el identificador Android `com.axtarget.care`. Android la insta
 1. Copia <code>.env.example</code> a <code>.env.local</code> en la raíz del repositorio. Gradle lee ese archivo local, que está excluido de Git.
 2. Define <code>AXTARGET_SUPABASE_URL</code>, <code>AXTARGET_SUPABASE_PUBLISHABLE_KEY</code> y <code>AXTARGET_SUPABASE_REDIRECT_URL</code>. También puedes definirlos como variables de entorno durante la compilación.
 3. Para iniciar sesión con Google en Android, define <code>AXTARGET_GOOGLE_WEB_CLIENT_ID</code> y configura los clientes OAuth Web y Android en Google Auth Platform. El cliente Android debe coincidir con el nombre de paquete y la huella SHA-1 del certificado del APK que se instala.
-4. Configura el proveedor Google en Supabase Auth y registra el callback y el esquema de redirección indicados en la [guía de Supabase](docs/supabase-backend.md#inicio-de-sesión-con-google-en-android).
+4. Configura el proveedor Google en Supabase Auth y registra el callback y el esquema de redirección indicados en la [guía de Supabase](docs/supabase-backend.md#inicio-de-sesión-con-google-en-android). La app intenta Credential Manager y, si el proveedor nativo falla, abre automáticamente el flujo OAuth de Supabase en el navegador.
 
 Nunca agregues <code>.env.local</code>, claves privadas de OAuth, <code>service_role</code> ni credenciales de proveedores a GitHub. Las migraciones de <code>supabase/migrations/</code> deben revisarse contra el estado del proyecto de destino antes de aplicarlas. Consulta la [guía de Supabase](docs/supabase-backend.md) para instrucciones y el estado conocido del esquema.
+
+## Pulsera ESP32-S3-Touch-LCD-1.46
+
+El firmware `firmware/esp32s3_axtarget_care/` migra la pulsera del Arduino UNO Q a la placa Waveshare ESP32-S3-Touch-LCD-1.46 (ESP-IDF 5.5, LVGL 8.3, NimBLE). Conserva el servicio BLE heredado `6b9f0001…` y añade un servicio extendido `6b9f0010…` con estado, constantes vitales, eventos con acuse, configuración, hora, comandos y red.
+
+<p align="center">
+  <img src="docs/esp32s3/arquitectura.png" alt="Arquitectura del firmware ESP32-S3 y su integración con la app Android" width="900">
+</p>
+
+Funciones implementadas en el firmware:
+
+- **MAX30102** en el bus I²C compartido (0x57): pulso, SpO₂, calidad de señal y detección de dedo.
+- **QMI8658** (0x6B): detección de caídas por caída libre → impacto → quietud → cambio de postura, con calibración de giroscopio, alerta visual y acústica y cuenta regresiva de 20 s cancelable en la pantalla.
+- **Voz local**: Alkove Spot `esphome-v0.1.0` español preentrenado (Apache-2.0) embebido en la partición `voice_model`; reconoce «ayuda», «necesito ayuda», «auxilio», «me siento mal» y «necesito asistencia» sin Internet, con umbral configurable, compuerta de nivel/ruido y activación inmediata sin toque. La precisión real con personas y ruido de campo aún no se ha medido. Ver [modelo de voz](docs/esp32s3/06-modelo-voz.md).
+- **Pantalla táctil LVGL** de 412×412 con las 20 vistas de Figma (R01–R20), ajuste de hora y reposo, con la identidad visual de AxTarget Care.
+- **BLE + Wi-Fi**: eventos en tiempo real por Bluetooth y API HTTPS local (puerto 8081) con certificado autofirmado, huella publicada por BLE y *pinning* en la app. Sin credenciales Wi-Fi la radio queda apagada y solo queda BLE con monitoreo local.
+- Detección local de caídas y alertas sin Internet; Wi-Fi y sincronización son opcionales.
+
+La app Android mantiene intacto el flujo del UNO Q (`UnoQBleClient` como respaldo) y suma `BleProtocol`, `Esp32S3BleClient` y `Esp32S3LocalAuth`: tarjeta de dispositivo ESP32-S3, hora por BLE (`TIME`), confirmación de eventos (`ACK`), `NET` y polling HTTPS. La ruta ESP32-S3 se activa al pulsar «Conectar pulsera ESP32-S3» en la sección de dispositivos; con ella activa, el servicio no abre una segunda conexión GATT con el UNO Q. Documentación:
+
+| Documento | Contenido |
+| --- | --- |
+| [Auditoría](docs/esp32s3/01-auditoria.md) | Estado del UNO Q, hardware verificado y hallazgos |
+| [Plan de migración](docs/esp32s3/02-plan-migracion.md) | Decisiones, fases y riesgos |
+| [Matriz de equivalencias](docs/esp32s3/03-matriz-equivalencias.md) | Qué se conserva, se mejora o no se migra |
+| [Protocolo BLE](docs/esp32s3/04-protocolo-ble.md) | UUID, paquetes, flujos y pruebas con nRF Connect |
+| [Instalación y configuración](docs/esp32s3/05-instalacion-configuracion.md) | Compilación, flasheo, Wi-Fi, HTTPS y calibración |
+| [Modelo de voz](docs/esp32s3/06-modelo-voz.md) | Dataset, entrenamiento, exportación y límites |
+| [Matriz de pruebas](docs/esp32s3/07-matriz-pruebas.md) | Pruebas unitarias, compilación y pendientes de hardware |
+| [Herramientas y flasheo](docs/esp32s3/08-herramientas-y-flasheo.md) | Dependencias, drivers, Google, compilación y flasheo paso a paso |
+| [Conexión de dispositivos](docs/diagramas/conexion-dispositivos.png) | Diagrama visual de Android, UNO Q, ESP32-S3, sensores, Wi-Fi y Supabase |
+| [Arquitectura IA/ML](docs/diagramas/ia-ml-axtarget-care.png) | Procesamiento local de vitales, caídas, voz, OCR y sincronización |
+
+Compilación rápida:
+
+    cd firmware/esp32s3_axtarget_care
+    idf.py build
+    idf.py -p /dev/ttyACM0 flash monitor
 
 ## Estructura del proyecto
 
@@ -156,6 +196,8 @@ Nunca agregues <code>.env.local</code>, claves privadas de OAuth, <code>service_
 | <code>app/src/main/java/com/axtarget/care/</code> | Interfaz Android, monitoreo, ubicación, autenticación, sincronización y módulos de salud y medicamentos. |
 | <code>app/src/main/assets/</code> | Modelos y recursos locales usados por la app, incluida la detección visual. |
 | <code>app/src/test/</code> | Pruebas unitarias de políticas y lectura de medicamentos. |
+| <code>firmware/esp32s3_axtarget_care/</code> | Firmware ESP-IDF de la pulsera ESP32-S3: sensores, voz, LVGL, BLE y HTTPS. |
+| <code>tools/</code> | Entrenamiento del modelo de voz, certificados y conversión de recursos. |
 | <code>supabase/migrations/</code> | Cambios de esquema y políticas de acceso. |
 | <code>supabase/functions/</code> | Funciones de backend y utilidades relacionadas. |
 | <code>arduino/</code> | Proyectos y firmware de integración con Arduino UNO Q. |
@@ -167,6 +209,8 @@ Nunca agregues <code>.env.local</code>, claves privadas de OAuth, <code>service_
 El APK de la última versión está preparado para instalación manual y validación en teléfono. La versión distribuida en esta etapa usa la firma de depuración del proyecto; por eso no es un paquete firmado para Google Play. Si pruebas Google Sign-In, el cliente OAuth de Android debe incluir la huella SHA-1 correspondiente a esa firma.
 
 La validación completa requiere un dispositivo físico para permisos, cámara, ubicación, Bluetooth BLE, llamadas y SMS. La detección de caídas y el OCR pueden producir falsos positivos o resultados incompletos. Confirma cualquier dato de salud o medicamento con su fuente original; la app no prescribe ni modifica tratamientos.
+
+El firmware ESP32-S3 se ha validado por compilación (`idf.py build` con ESP-IDF 5.5.4) y con pruebas de host (74 comprobaciones: detector de caídas 15, pipeline de voz heredado 19, compuerta de voz 21, protocolo BLE 19). La app Android pasa `:app:testDebugUnitTest` (139 de 142; 3 fallos preexistentes en `MedicationLabelParserTest`, ajenos a la integración) y compila con `:app:assembleDebug` (`BleProtocolTest` 8/8). En placa (COM5) se observaron flasheo, arranque estable, inicialización de pantalla, táctil, QMI8658, audio, carga de Alkove Spot y anuncio BLE «AxTarget S3». En pruebas acústicas internas, el motor reconoció las cinco frases con PCM de 16 kHz y el micrófono real entregó un candidato de «ayuda» al reproducir la voz por el altavoz integrado; la compuerta lo dejó esperando confirmación con la sensibilidad del 82 %. Las pruebas pendientes están en la [matriz de pruebas](docs/esp32s3/07-matriz-pruebas.md): MAX30102 conectado, recorrido táctil de R01–R20, caídas reales, voz con personas y ruido reales, teléfono Android extremo a extremo, Wi-Fi/HTTPS y batería.
 
 ## Descargas
 

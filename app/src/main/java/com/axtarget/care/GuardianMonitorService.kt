@@ -52,6 +52,7 @@ class GuardianMonitorService : Service(), SensorEventListener {
     private val telemetryExecutor = Executors.newSingleThreadExecutor()
     private var arduinoRequestInFlight = false
     private var unoQBleClient: UnoQBleClient? = null
+    private var esp32BleClient: Esp32S3BleClient? = null
     private var cameraFallRealtime: CameraFallRealtime? = null
     @Volatile private var cameraFallPollInFlight = false
     private var cameraFallUserId = ""
@@ -74,6 +75,7 @@ class GuardianMonitorService : Service(), SensorEventListener {
                 store.prefs.edit().putBoolean("bracelet_connection_enabled", false).apply()
                 handler.removeCallbacks(arduinoPoll)
                 stopUnoQBleClient()
+                stopEsp32BleClient()
                 updateArduinoStatus("Pulsera desconectada desde la app.", recordEvent = false)
                 if (!store.prefs.getBoolean("monitor_enabled", false)) {
                     stopForeground(STOP_FOREGROUND_REMOVE)
@@ -175,13 +177,21 @@ class GuardianMonitorService : Service(), SensorEventListener {
             if (!shouldPollArduinoWifi()) return
             if (arduinoRequestInFlight) return
             arduinoRequestInFlight = true
-            val settings = store.arduinoConnectionSettings()
+            val useEsp32 = store.prefs.getBoolean("esp32s3_prefer_poll", false)
+            val settings = if (useEsp32) {
+                ArduinoConnectionSettings(
+                    baseUrl = store.prefs.getString("esp32s3_base_url", "").orEmpty(),
+                    certificateFingerprint = store.prefs.getString("esp32s3_fingerprint", "").orEmpty(),
+                    token = Esp32S3LocalAuth.token(applicationContext),
+                )
+            } else store.arduinoConnectionSettings()
             val token = settings.token
+            val sourceLabel = if (useEsp32) "ESP32-S3" else "UNO Q"
             telemetryExecutor.execute {
-                var status = "UNO Q: no se pudo consultar el servicio."
+                var status = "$sourceLabel: no se pudo consultar el servicio."
                 val samples = mutableListOf<JSONObject>()
                 try {
-                    val accessToken = token ?: throw IllegalStateException("Configura la conexión HTTPS del UNO Q en Ajustes.")
+                    val accessToken = token ?: throw IllegalStateException("Configura la conexión HTTPS de la pulsera en Ajustes.")
                     val connection = ArduinoHttps.openPinnedConnection(
                         "${settings.baseUrl.trimEnd('/')}/api/v1/sensor", settings.certificateFingerprint
                     ).apply {
@@ -203,13 +213,13 @@ class GuardianMonitorService : Service(), SensorEventListener {
                         } else {
                             samples += root.optJSONObject("reading") ?: root.optJSONObject("data") ?: root
                         }
-                        status = if (samples.isEmpty()) "UNO Q: conectado, esperando una lectura." else "UNO Q: conexión activa; ${samples.size} lectura(s) recibida(s)."
+                        status = if (samples.isEmpty()) "$sourceLabel: conectado, esperando una lectura." else "$sourceLabel: conexión activa; ${samples.size} lectura(s) recibida(s)."
                     } else {
                         val detail = runCatching { JSONObject(response).optString("message").takeIf(String::isNotBlank) }.getOrNull()
-                        status = "UNO Q: HTTP $code${detail?.let { " · $it" }.orEmpty()}"
+                        status = "$sourceLabel: HTTP $code${detail?.let { " · $it" }.orEmpty()}"
                     }
                 } catch (error: Exception) {
-                    status = "UNO Q: sin conexión · ${error.javaClass.simpleName}"
+                    status = "$sourceLabel: sin conexión · ${error.javaClass.simpleName}"
                 }
                 val finalStatus = status
                 samples.forEach { sample -> runCatching { persistArduinoSample(sample) } }
@@ -248,8 +258,10 @@ class GuardianMonitorService : Service(), SensorEventListener {
         if (!shouldReadBracelet()) {
             handler.removeCallbacks(arduinoPoll)
             stopUnoQBleClient()
+            stopEsp32BleClient()
             return
         }
+        configureEsp32Ble()
         when (store.braceletConnectionMode()) {
             AppStore.BRACELET_MODE_WIFI -> {
                 stopUnoQBleClient()
@@ -258,7 +270,10 @@ class GuardianMonitorService : Service(), SensorEventListener {
             }
             else -> {
                 handler.removeCallbacks(arduinoPoll)
-                startUnoQBleClient()
+                // Si la persona activó la pulsera ESP32-S3, su cliente dedicado
+                // (servicio extendido) tiene prioridad para no abrir dos conexiones.
+                if (store.prefs.getBoolean("esp32s3_ble_enabled", false)) stopUnoQBleClient()
+                else startUnoQBleClient()
             }
         }
     }
@@ -268,7 +283,177 @@ class GuardianMonitorService : Service(), SensorEventListener {
         unoQBleClient = null
     }
 
+    /**
+     * Pulsera ESP32-S3: se busca por el mismo servicio heredado y, si ofrece el
+     * servicio extendido, se suscribe a estado y eventos. La migración es
+     * controlada: solo se activa cuando la persona pulsa «Conectar pulsera
+     * ESP32-S3» en Ajustes (preferencia esp32s3_ble_enabled), de modo que las
+     * instalaciones con UNO Q no cambian de comportamiento.
+     */
+    private fun configureEsp32Ble() {
+        if (!store.prefs.getBoolean("esp32s3_ble_enabled", false)) {
+            stopEsp32BleClient()
+            return
+        }
+        if (esp32BleClient != null) return
+        val permissionsAvailable = if (Build.VERSION.SDK_INT >= 31) {
+            has(Manifest.permission.BLUETOOTH_SCAN) && has(Manifest.permission.BLUETOOTH_CONNECT)
+        } else has(Manifest.permission.ACCESS_FINE_LOCATION)
+        if (!permissionsAvailable) {
+            updateEsp32Status("ESP32-S3: permite dispositivos cercanos para encontrarla.")
+            return
+        }
+        esp32BleClient = Esp32S3BleClient(
+            this,
+            onReading = { sample -> handler.post { persistArduinoSample(sample) } },
+            onStatus = { status -> handler.post { updateEsp32Status("ESP32-S3: $status") } },
+            onEvent = { event -> handler.post { handleEsp32Event(event) } },
+            onDeviceStatus = { status -> handler.post { storeEsp32Status(status) } },
+            onNetInfo = { info -> handler.post { handleEsp32NetInfo(info) } },
+        ).also { it.start() }
+    }
+
+    private fun stopEsp32BleClient() {
+        esp32BleClient?.stop()
+        esp32BleClient = null
+    }
+
+    private fun updateEsp32Status(status: String) {
+        store.prefs.edit().putString("esp32s3_status", status).apply()
+    }
+
+    /** Guarda el resumen de estado que muestra la tarjeta del dispositivo. */
+    private fun storeEsp32Status(status: BleProtocol.Status) {
+        store.prefs.edit()
+            .putInt("esp32s3_battery", status.batteryPercent)
+            .putInt("esp32s3_battery_mv", status.batteryMv)
+            .putInt("esp32s3_state", status.state)
+            .putBoolean("esp32s3_voice_enabled", status.voiceEnabled)
+            .putBoolean("esp32s3_fall_enabled", status.fallEnabled)
+            .putBoolean("esp32s3_model_loaded", status.modelLoaded)
+            .putString("esp32s3_firmware", status.version)
+            .putLong("esp32s3_last_sync", System.currentTimeMillis())
+            .putString(
+                "esp32s3_status",
+                "ESP32-S3: ${BleProtocol.statusLabel(status.state)} · batería ${status.batteryPercent}% · " +
+                    "voz ${if (status.voiceEnabled) "activa" else "apagada"} · firmware ${status.version}",
+            )
+            .apply()
+    }
+
+    private fun handleEsp32NetInfo(info: BleProtocol.NetInfo) {
+        if (info.ip.isBlank()) return
+        val url = "https://${info.ip}:8081"
+        val fingerprint = runCatching { ArduinoHttps.normalizeFingerprint(info.fingerprint) }.getOrDefault("")
+        val editor = store.prefs.edit()
+            .putString("esp32s3_base_url", url)
+            .putString("esp32s3_fingerprint", fingerprint)
+        // Con huella y token válidos, el sondeo HTTPS usa la configuración
+        // propia del ESP32-S3 sin tocar la del UNO Q.
+        val ready = fingerprint.length == 64 && Esp32S3LocalAuth.isValidToken(info.token)
+        editor.putBoolean("esp32s3_prefer_poll", ready)
+        editor.apply()
+        if (Esp32S3LocalAuth.isValidToken(info.token)) {
+            runCatching { Esp32S3LocalAuth.saveToken(applicationContext, info.token) }
+                .onFailure { store.event("ESP32-S3: no se pudo guardar el token local.") }
+        }
+        store.event("ESP32-S3: red local $url · huella ${info.fingerprint.take(12)}…")
+        if (ready && store.braceletConnectionMode() == AppStore.BRACELET_MODE_WIFI &&
+            store.prefs.getBoolean("bracelet_connection_enabled", false)
+        ) {
+            handler.removeCallbacks(arduinoPoll)
+            handler.post(arduinoPoll)
+        }
+    }
+
+    /** Eventos del servicio extendido: caídas, voz y ayuda manual. */
+    private fun handleEsp32Event(event: BleProtocol.Event) {
+        esp32BleClient?.acknowledge(event)
+        val occurredAt = if (event.epochSeconds > 1_700_000_000L) event.epochSeconds * 1000 else System.currentTimeMillis()
+        when (event.type) {
+            BleProtocol.EVENT_FALL -> {
+                store.event("ESP32-S3: caída detectada (pico ${event.peakMg} mg, giro ${event.rotationDeg}°).")
+                val startsAlert = monitoring && gate.state == IncidentGate.State.IDLE &&
+                    beginCountdown(source = "esp32s3", occurredAtMillis = occurredAt, queueFallEvent = false)
+                if (!startsAlert) {
+                    store.telemetry.queueFallEvent(
+                        LocalFallEvent(
+                            id = UUID.randomUUID().toString(),
+                            incidentId = null,
+                            deviceId = store.esp32DeviceId(),
+                            occurredAtMillis = occurredAt,
+                            source = "esp32s3",
+                            classification = "possible_fall",
+                            confirmationStatus = "pending",
+                            summary = "La pulsera ESP32-S3 detectó un golpe compatible con una caída.",
+                        ),
+                    )
+                }
+                SyncScheduler.enqueue(applicationContext, immediate = true)
+            }
+            BleProtocol.EVENT_VOICE_HELP -> {
+                store.event("ESP32-S3: solicitud de ayuda por voz (${event.confidence / 10}%).")
+                var incidentId: String? = null
+                if (monitoring && gate.state == IncidentGate.State.IDLE &&
+                    beginCountdown(
+                        duration = 0L,
+                        source = "esp32s3_voice",
+                        occurredAtMillis = occurredAt,
+                        queueFallEvent = false,
+                    )
+                ) incidentId = gate.id
+                store.telemetry.queueFallEvent(
+                    LocalFallEvent(
+                        id = UUID.randomUUID().toString(),
+                        incidentId = incidentId,
+                        deviceId = store.esp32DeviceId(),
+                        occurredAtMillis = occurredAt,
+                        source = "esp32s3",
+                        classification = "manual",
+                        confirmationStatus = "confirmed",
+                        summary = "La pulsera detectó una solicitud de ayuda por voz.",
+                    ),
+                )
+                SyncScheduler.enqueue(applicationContext, immediate = true)
+            }
+            BleProtocol.EVENT_MANUAL_HELP -> {
+                store.event("ESP32-S3: solicitud de ayuda manual.")
+                var incidentId: String? = null
+                if (monitoring && gate.state == IncidentGate.State.IDLE &&
+                    beginCountdown(
+                        duration = 0L,
+                        source = "esp32s3_manual",
+                        occurredAtMillis = occurredAt,
+                        queueFallEvent = false,
+                    )
+                ) incidentId = gate.id
+                store.telemetry.queueFallEvent(
+                    LocalFallEvent(
+                        id = UUID.randomUUID().toString(),
+                        incidentId = incidentId,
+                        deviceId = store.esp32DeviceId(),
+                        occurredAtMillis = occurredAt,
+                        source = "esp32s3",
+                        classification = "manual",
+                        confirmationStatus = "confirmed",
+                        summary = "Se solicitó ayuda desde la pulsera ESP32-S3.",
+                    ),
+                )
+                SyncScheduler.enqueue(applicationContext, immediate = true)
+            }
+            BleProtocol.EVENT_FALL_CANCELLED -> {
+                store.event("ESP32-S3: la alerta se canceló desde la pulsera.")
+                if (gate.state == IncidentGate.State.COUNTDOWN) cancelCountdown()
+            }
+        }
+        store.prefs.edit().putLong("esp32s3_last_event", occurredAt).apply()
+    }
+
     private fun persistArduinoSample(sample: JSONObject) {
+        if (sample.has("event_type")) {
+            persistArduinoDeviceEvent(sample)
+            return
+        }
         val changed = store.telemetry.recordArduinoSample(sample)
         val count = sample.optLong("caidas", -1L)
         var newFallEvents = 0
@@ -297,6 +482,52 @@ class GuardianMonitorService : Service(), SensorEventListener {
         // Measurements are safety-relevant: request the immediate sync path so a linked
         // caregiver does not wait for the platform's deferred job window.
         if (changed) SyncScheduler.enqueue(applicationContext, immediate = true)
+    }
+
+    private fun persistArduinoDeviceEvent(sample: JSONObject) {
+        val type = sample.optString("event_type")
+        val deviceEventId = sample.optLong("event_id", 0L)
+        if (deviceEventId <= 0L || type !in setOf("fall_confirmed", "voice_help_detected", "manual_help", "fall_cancelled")) return
+
+        // BLE puede repetir una notificación al reconectar; un UUID estable evita duplicar el historial.
+        val stableId = UUID.nameUUIDFromBytes("axtarget-s3:$deviceEventId:$type".toByteArray(Charsets.UTF_8)).toString()
+        val occurredAt = sample.optLong("occurred_at_ms", System.currentTimeMillis())
+        val source = when (type) {
+            "voice_help_detected" -> "voice_help"
+            "manual_help" -> "manual_help"
+            else -> "arduino"
+        }
+        val eventLabel = when (type) {
+            "fall_confirmed" -> "La pulsera confirmó una caída."
+            "voice_help_detected" -> "La pulsera detectó una solicitud de ayuda por voz."
+            "manual_help" -> "Se solicitó ayuda desde la pulsera."
+            else -> "La alerta de caída se canceló desde la pulsera."
+        }
+
+        if (type == "fall_cancelled") {
+            if (gate.state == IncidentGate.State.COUNTDOWN) cancelCountdown()
+        } else if (monitoring && gate.state == IncidentGate.State.IDLE) {
+            val immediate = type == "voice_help_detected" || type == "manual_help"
+            beginCountdown(
+                duration = if (immediate) 0L else 20_000L,
+                token = stableId,
+                source = source,
+                occurredAtMillis = occurredAt,
+                queueFallEvent = false,
+            )
+        }
+
+        store.telemetry.queueFallEvent(LocalFallEvent(
+            id = stableId,
+            incidentId = stableId.takeIf { gate.state != IncidentGate.State.IDLE },
+            deviceId = store.arduinoDeviceId(),
+            occurredAtMillis = occurredAt,
+            source = "axtarget_s3",
+            classification = type,
+            confirmationStatus = if (type == "fall_cancelled") "cancelled" else "pending",
+            summary = eventLabel,
+        ))
+        SyncScheduler.enqueue(applicationContext, immediate = true)
     }
 
     private fun updateArduinoStatus(status: String, recordEvent: Boolean = true) {
@@ -346,16 +577,20 @@ class GuardianMonitorService : Service(), SensorEventListener {
         holdIncidentWakeLock()
         deadline = SystemClock.elapsedRealtime() + duration
         store.prefs.edit().putString("pending_id", gate.id).putLong("pending_deadline", System.currentTimeMillis() + duration).commit()
-        if (source in setOf("phone", "arduino", "camera")) {
+        if (source in setOf("phone", "arduino", "camera", "esp32s3")) {
             store.prefs.edit().putString("last_fall_incident_id", gate.id)
                 .putLong("last_fall_incident_at_ms", occurredAtMillis).commit()
         }
-        val detail = when (source) {
-            "arduino" -> "la pulsera detectó un golpe"
+        val message = when (source) {
+            "voice_help", "esp32s3_voice" -> "Solicitud de ayuda por voz detectada; se avisará a tus contactos."
+            "manual_help", "esp32s3_manual" -> "Solicitaste ayuda desde la pulsera; se avisará a tus contactos."
+            "arduino", "esp32s3" -> "la pulsera detectó un golpe"
             "camera" -> "la cámara vinculada detectó una posible caída"
             else -> "se detectó un movimiento compatible con una caída"
         }
-        store.event("Posible caída · $detail. Tienes 20 segundos para pulsar Estoy bien", gate.id.orEmpty(), queueFallEvent)
+        val alertText = if (source in setOf("voice_help", "manual_help", "esp32s3_voice", "esp32s3_manual")) message
+            else "Posible caída · $message. Tienes 20 segundos para pulsar Estoy bien"
+        store.event(alertText, gate.id.orEmpty(), queueFallEvent)
         handler.post(tick)
         return true
     }
@@ -861,6 +1096,7 @@ class GuardianMonitorService : Service(), SensorEventListener {
         stopCameraFallMonitoring()
         handler.removeCallbacks(arduinoPoll)
         stopUnoQBleClient()
+        stopEsp32BleClient()
         monitoring = false
         store.prefs.edit().putBoolean("monitor_enabled", false).putBoolean("bracelet_connection_enabled", false).commit()
         locationListener?.let { runCatching { (getSystemService(LOCATION_SERVICE) as LocationManager).removeUpdates(it) } }
@@ -874,6 +1110,7 @@ class GuardianMonitorService : Service(), SensorEventListener {
         monitoring = false
         stopCameraFallMonitoring()
         stopUnoQBleClient()
+        stopEsp32BleClient()
         handler.removeCallbacksAndMessages(null)
         telemetryExecutor.shutdown()
         sensors.unregisterListener(this)

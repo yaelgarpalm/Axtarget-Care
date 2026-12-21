@@ -1,0 +1,6 @@
+# Binarios generados por make
+/test_ble_proto
+/test_falldet
+/test_voice
+/test_voice_gate
+*.exe

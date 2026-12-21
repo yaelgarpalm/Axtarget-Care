@@ -146,6 +146,7 @@ class MainActivity : ComponentActivity() {
     private var caregiverSharedStatusView: TextView? = null
     private var caregiverMapButton: View? = null
     private val braceletStatusViews = mutableListOf<TextView>()
+    private val esp32StatusViews = mutableListOf<TextView>()
     private val braceletStatusPillUpdaters = mutableListOf<(String) -> Unit>()
     private var pendingBraceletAction: String? = null
     private var patientVitalsRefreshAt = 0L
@@ -841,6 +842,7 @@ class MainActivity : ComponentActivity() {
         val braceletStatus = store.prefs.getString("arduino_status", "Pulsera sin conectar.").orEmpty()
         braceletStatusViews.forEach { it.text = braceletStatus }
         braceletStatusPillUpdaters.forEach { it(braceletStatus) }
+        esp32StatusViews.forEach { it.text = esp32SummaryText() }
         if (!isCaregiver) refreshPatientVitals()
         updateHomeProtection?.invoke()
         val pendingId = store.prefs.getString("pending_id", "").orEmpty()
@@ -1186,6 +1188,7 @@ class MainActivity : ComponentActivity() {
         caregiverLocationUpdater = null
         caregiverVitalsUpdater = null
         braceletStatusViews.clear()
+        esp32StatusViews.clear()
         braceletStatusPillUpdaters.clear()
         smsPermissionStatus = null; smsPermissionButton = null; smsPermissionPill = null
         contactEdits.clear(); profileEdits.clear()
@@ -3031,6 +3034,8 @@ class MainActivity : ComponentActivity() {
                 val events = requestBackend.sharedEvents(linkedOwnerId, linkedDeviceId)
                 val measurements = requestBackend.sharedMeasurements(linkedOwnerId, linkedDeviceId)
                 val phoneMotion = runCatching { requestBackend.sharedPhoneMotion(linkedOwnerId, linkedDeviceId) }.getOrNull()
+                val careRecords = runCatching { requestBackend.sharedCareRecords(linkedOwnerId) }.getOrDefault(JSONArray())
+                val careFollowups = runCatching { requestBackend.sharedAlertFollowups(linkedOwnerId) }.getOrDefault(JSONArray())
                 val phoneDevices = (0 until devices.length()).mapNotNull { devices.optJSONObject(it) }
                     .filter { it.optString("device_type") == "phone" }
                     .sortedByDescending { dev ->
@@ -3045,6 +3050,7 @@ class MainActivity : ComponentActivity() {
                 JSONObject().put("name", profile?.optString("full_name").orEmpty())
                     .put("devices", devices).put("events", events).put("measurements", measurements)
                     .put("phone_motion", phoneMotion ?: JSONObject.NULL)
+                    .put("care_records", careRecords).put("alert_followups", careFollowups)
                     .put("location", location ?: JSONObject.NULL).put("location_fetched", locationResult?.isSuccess == true).put("owner_id", linkedOwnerId)
                     .put("link_device_id", linkedDeviceId ?: "").put("device_id", locationDevice)
             }
@@ -3064,6 +3070,8 @@ class MainActivity : ComponentActivity() {
                         putString("caregiver_shared_devices", data.optJSONArray("devices")?.toString() ?: "[]")
                         putString("caregiver_shared_events", mergedEvents.toString())
                         putString("caregiver_shared_measurements", data.optJSONArray("measurements")?.toString() ?: "[]")
+                        putString("caregiver_shared_care_records", data.optJSONArray("care_records")?.toString() ?: "[]")
+                        putString("caregiver_shared_alert_followups", data.optJSONArray("alert_followups")?.toString() ?: "[]")
                         putString("caregiver_location_device_id", data.optString("device_id"))
                         putString("caregiver_shared_status", "Actualizado · ${data.optJSONArray("measurements")?.length() ?: 0} lecturas y ${data.optJSONArray("events")?.length() ?: 0} eventos")
                         putLong("caregiver_shared_fetched_at", System.currentTimeMillis())
@@ -3074,6 +3082,7 @@ class MainActivity : ComponentActivity() {
                                 ?: remove("caregiver_shared_location")
                         }
                     }) return@onSuccess
+                    notifyNewSharedZoneExits(data, scope)
                     ensureCaregiverLocationRealtime(data.optString("device_id"))
                     ensureCaregiverHealthRealtime(data.optString("owner_id"), data.optString("link_device_id").takeIf { it.isNotBlank() })
                     caregiverEventsHasMore = latestEventsPageCouldHaveMore(
@@ -3277,6 +3286,34 @@ class MainActivity : ComponentActivity() {
         applyLocation()
     }
 
+    /** Avisa al cuidador cuando aparece una salida de zona segura recién compartida; cada evento se notifica una sola vez. */
+    private fun notifyNewSharedZoneExits(data: JSONObject, scope: CaregiverScope) {
+        val records = data.optJSONArray("care_records") ?: return
+        val now = System.currentTimeMillis()
+        val seen = runCatching { JSONArray(store.prefs.getString("caregiver_seen_zone_exits", "[]")) }
+            .getOrDefault(JSONArray())
+        val seenIds = (0 until seen.length()).map { seen.optString(it) }.toMutableSet()
+        val fresh = (0 until records.length()).mapNotNull { records.optJSONObject(it) }
+            .filter { it.optString("record_kind") == "journal" && it.optBoolean("shared_with_caregiver", false) }
+            .mapNotNull { it.optJSONObject("record") }
+            .filter { it.optString("type") == "zona_salida" && it.optString("id").isNotBlank() }
+            .filter { now - it.optLong("occurredAt") in 0L..86_400_000L }
+            .distinctBy { it.optString("id") }
+            .filter { it.optString("id") !in seenIds }
+            .sortedByDescending { it.optLong("occurredAt") }
+            .take(3)
+        if (fresh.isEmpty()) return
+        val person = data.optString("name").ifBlank { "La persona" }
+        fresh.forEach { entry ->
+            val zone = entry.optString("description").removePrefix("Salida de ").trim().ifBlank { "una zona segura" }
+            CaregiverZoneExitNotifier.show(applicationContext, person, zone, entry.optString("id"))
+            seenIds += entry.optString("id")
+        }
+        val updated = JSONArray()
+        seenIds.toList().takeLast(100).forEach(updated::put)
+        CaregiverAccess(store).write(scope) { putString("caregiver_seen_zone_exits", updated.toString()) }
+    }
+
     private fun caregiverLocationAlerts(): List<LocationAlert> {
         if (!hasSharedMapCache()) return emptyList()
         val now = System.currentTimeMillis()
@@ -3318,6 +3355,13 @@ class MainActivity : ComponentActivity() {
         refreshCaregiverSharedData()
         val linked = caregiverLinkAvailable()
         val locationAlerts = if (linked) caregiverLocationAlerts() else emptyList()
+        if (linked && Build.VERSION.SDK_INT >= 33 && !has(Manifest.permission.POST_NOTIFICATIONS)) {
+            v5.action(body, "Activar notificaciones de alertas", R.drawable.v5_bell, fill = tz.cardColor, fg = accent) {
+                if (shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)) {
+                    requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_CAREGIVER_NOTIFICATIONS)
+                } else openAppSettings()
+            }
+        }
         if (locationAlerts.isNotEmpty() && !showOtherCaregiverAlerts) {
             AxTargetV11(this, v5, mapService.value, mapLocation.value, ::requestMapFix)
                 .alertFeed(body, sharedMapPerson(), locationAlerts, { selectTab(AxTargetTabs.HOME) }, ::openSharedMap)
@@ -4076,6 +4120,26 @@ class MainActivity : ComponentActivity() {
             service(GuardianMonitorService.ACTION_BRACELET_DISCONNECT)
             statusView.text = "Desconectando la pulsera…"
         })
+        val esp32 = card(parent)
+        esp32.addView(text("Pulsera ESP32-S3 · AxTarget Care", 16, true))
+        esp32.addView(text(
+            "Conecta por Bluetooth la pulsera ESP32-S3-Touch-LCD-1.46. Muestra batería, estado de vigilancia, " +
+                "caídas y voz, y recibe los eventos para activar el mismo flujo de alertas del UNO Q.",
+            14, color = muted,
+        ).apply { setPadding(0, dp(4), 0, dp(6)) })
+        val esp32View = text(esp32SummaryText(), 14, color = muted)
+        esp32StatusViews += esp32View
+        esp32.addView(esp32View)
+        esp32.addView(button("Conectar pulsera ESP32-S3", false) {
+            store.prefs.edit().putBoolean("esp32s3_ble_enabled", true).apply()
+            esp32View.text = "Buscando la pulsera ESP32-S3…"
+            requestBraceletService(GuardianMonitorService.ACTION_BRACELET_RECONNECT)
+        })
+        esp32.addView(button("Desconectar pulsera ESP32-S3", false) {
+            store.prefs.edit().putBoolean("esp32s3_ble_enabled", false).apply()
+            esp32View.text = "Desconectando la pulsera ESP32-S3…"
+            requestBraceletService(GuardianMonitorService.ACTION_BRACELET_RECONNECT)
+        })
         if (!includeMethodOptions || store.braceletConnectionMode() != AppStore.BRACELET_MODE_WIFI) return
 
         val arduinoUrl = field(parent, "Dirección HTTPS del UNO Q", store.arduinoBaseUrl(),
@@ -4134,6 +4198,39 @@ class MainActivity : ComponentActivity() {
                 }
             }
         })
+    }
+
+    /** Resumen legible del estado que publica la pulsera ESP32-S3 por BLE. */
+    private fun esp32SummaryText(): String {
+        val status = store.prefs.getString("esp32s3_status", "ESP32-S3: sin conectar.").orEmpty()
+        val battery = store.prefs.getInt("esp32s3_battery", -1)
+        val lastSync = store.prefs.getLong("esp32s3_last_sync", 0L)
+        val lastEvent = store.prefs.getLong("esp32s3_last_event", 0L)
+        val voice = store.prefs.getBoolean("esp32s3_voice_enabled", false)
+        val falls = store.prefs.getBoolean("esp32s3_fall_enabled", true)
+        val model = store.prefs.getBoolean("esp32s3_model_loaded", false)
+        val firmware = store.prefs.getString("esp32s3_firmware", "").orEmpty()
+        val sync = if (lastSync > 0L) SimpleDateFormat("HH:mm:ss", Locale("es", "MX")).format(Date(lastSync)) else "sin datos"
+        val event = if (lastEvent > 0L) SimpleDateFormat("HH:mm", Locale("es", "MX")).format(Date(lastEvent)) else "sin eventos"
+        val voiceLabel = when {
+            !voice -> "voz apagada"
+            model -> "voz activa (modelo cargado)"
+            else -> "voz activa (sin modelo)"
+        }
+        return buildString {
+            append(status)
+            if (firmware.isNotBlank()) append(" · firmware $firmware")
+            append("\nBatería: ")
+            append(if (battery >= 0) "$battery%" else "sin dato")
+            append(" · caídas: ")
+            append(if (falls) "vigilando" else "pausadas")
+            append(" · ")
+            append(voiceLabel)
+            append("\nÚltima sincronización: ")
+            append(sync)
+            append(" · último evento: ")
+            append(event)
+        }
     }
 
     private fun requestBraceletService(action: String) {
@@ -5803,6 +5900,11 @@ class MainActivity : ComponentActivity() {
                 else toast("Sin permiso de notificaciones. Puedes habilitarlo después en Ajustes.", true)
                 if (isCameraRole && tab == 0) render()
             }
+            REQUEST_CAREGIVER_NOTIFICATIONS -> {
+                if (Build.VERSION.SDK_INT < 33 || has(Manifest.permission.POST_NOTIFICATIONS)) toast("Notificaciones de alertas habilitadas.")
+                else toast("Sin permiso de notificaciones. Las alertas seguirán visibles en esta pantalla.", true)
+                render()
+            }
             REQUEST_CONTACTS -> if (has(Manifest.permission.READ_CONTACTS)) readContacts(importSlot) else permissionHelp("Sin permiso de agenda. Puedes escribir los números manualmente.")
             REQUEST_SMS_ONLY -> {
                 refreshPermissionUi()
@@ -6141,6 +6243,7 @@ class MainActivity : ComponentActivity() {
         private const val REQUEST_MAP_LOCATION = 114
         private const val REQUEST_STARTUP_PERMISSIONS = 115
         private const val REQUEST_CAMERA_NOTIFICATIONS = 112
+        private const val REQUEST_CAREGIVER_NOTIFICATIONS = 116
         private const val STARTUP_PERMISSIONS_FINISHED = "finished"
     }
 }

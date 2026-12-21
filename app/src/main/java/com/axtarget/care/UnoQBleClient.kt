@@ -37,6 +37,7 @@ internal class UnoQBleClient(
     private var scanCallback: ScanCallback? = null
     private var gatt: BluetoothGatt? = null
     private var characteristics = emptyList<BluetoothGattCharacteristic>()
+    private var timeCharacteristic: BluetoothGattCharacteristic? = null
     private var descriptorIndex = 0
     private var scanning = false
     private var active = false
@@ -66,6 +67,7 @@ internal class UnoQBleClient(
         handler.removeCallbacksAndMessages(null)
         stopScan()
         characteristics = emptyList()
+        timeCharacteristic = null
         bpm = null; spo2 = null; falls = null
         runCatching { gatt?.disconnect(); gatt?.close() }
         gatt = null
@@ -164,7 +166,10 @@ internal class UnoQBleClient(
                 disconnectAndRetry(connectedGatt, "El UNO Q no ofrece el servicio AxTarget esperado.")
                 return
             }
-            characteristics = listOf(pulse, oxygen, fallCount)
+            // ESP32-S3 conserva el servicio UNO Q y añade eventos en el servicio extendido.
+            val events = connectedGatt.getService(EXT_SERVICE_UUID)?.getCharacteristic(EVENTS_UUID)
+            timeCharacteristic = connectedGatt.getService(EXT_SERVICE_UUID)?.getCharacteristic(TIME_UUID)
+            characteristics = listOfNotNull(pulse, oxygen, fallCount, events)
             descriptorIndex = 0
             enableNextNotification(connectedGatt)
         }
@@ -176,6 +181,16 @@ internal class UnoQBleClient(
             }
             descriptorIndex++
             enableNextNotification(connectedGatt)
+        }
+
+        override fun onCharacteristicWrite(
+            connectedGatt: BluetoothGatt,
+            characteristic: BluetoothGattCharacteristic,
+            status: Int,
+        ) {
+            if (characteristic.uuid == TIME_UUID && status != BluetoothGatt.GATT_SUCCESS) {
+                publishStatus("La pulsera conectó; no se pudo sincronizar su reloj.")
+            }
         }
 
         @Suppress("DEPRECATION")
@@ -196,7 +211,8 @@ internal class UnoQBleClient(
         val characteristic = characteristics.getOrNull(descriptorIndex)
         if (characteristic == null) {
             isConnected = true
-            publishStatus("Pulsera UNO Q conectada por Bluetooth; recibiendo lecturas.")
+            publishStatus("Pulsera AxTarget conectada por Bluetooth; recibiendo lecturas${if (characteristics.size > 3) " y eventos" else ""}.")
+            syncDeviceClock(connectedGatt)
             return
         }
         if (!connectedGatt.setCharacteristicNotification(characteristic, true)) {
@@ -219,7 +235,52 @@ internal class UnoQBleClient(
         if (result != BluetoothGatt.GATT_SUCCESS) disconnectAndRetry(connectedGatt, "No se pudo activar una notificación BLE.")
     }
 
+    @Suppress("DEPRECATION")
+    private fun syncDeviceClock(connectedGatt: BluetoothGatt) {
+        val characteristic = timeCharacteristic ?: return
+        val epochMs = System.currentTimeMillis()
+        val value = ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN).putLong(epochMs).array()
+        val result = if (Build.VERSION.SDK_INT >= 33) {
+            connectedGatt.writeCharacteristic(
+                characteristic,
+                value,
+                BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT,
+            )
+        } else {
+            characteristic.writeType = BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
+            characteristic.value = value
+            if (connectedGatt.writeCharacteristic(characteristic)) BluetoothGatt.GATT_SUCCESS else BluetoothGatt.GATT_FAILURE
+        }
+        if (result != BluetoothGatt.GATT_SUCCESS) {
+            publishStatus("La pulsera conectó; no se pudo sincronizar su reloj.")
+        }
+    }
+
     private fun acceptNotification(characteristic: BluetoothGattCharacteristic, value: ByteArray) {
+        if (characteristic.uuid == EVENTS_UUID) {
+            if (value.size < EVENT_PACKET_SIZE) return
+            val type = value[0].toInt() and 0xFF
+            val eventId = unsigned32(value, 2)
+            val epochSeconds = unsigned32(value, 6)
+            val name = when (type) {
+                1 -> "fall_confirmed"
+                2 -> "voice_help_detected"
+                3 -> "manual_help"
+                4 -> "fall_cancelled"
+                else -> "device_event_$type"
+            }
+            onReading(
+                JSONObject()
+                    .put("source", "axtarget_ble")
+                    .put("event_type", name)
+                    .put("event_id", eventId)
+                    .put("occurred_at_ms", if (epochSeconds > 0L) epochSeconds * 1000L else System.currentTimeMillis())
+                    .put("confidence", unsigned16(value, 10))
+                    .put("peak_mg", unsigned16(value, 12))
+                    .put("rotation_deg", value[14].toInt() and 0xFF),
+            )
+            return
+        }
         when (characteristic.uuid) {
             PULSE_UUID -> if (value.size >= 2) bpm = unsigned16(value)
             SPO2_UUID -> if (value.isNotEmpty()) spo2 = value[0].toInt() and 0xFF
@@ -270,14 +331,24 @@ internal class UnoQBleClient(
     private fun unsigned16(value: ByteArray): Int =
         ByteBuffer.wrap(value, 0, 2).order(ByteOrder.LITTLE_ENDIAN).short.toInt() and 0xFFFF
 
+    private fun unsigned16(value: ByteArray, offset: Int): Int =
+        ByteBuffer.wrap(value, offset, 2).order(ByteOrder.LITTLE_ENDIAN).short.toInt() and 0xFFFF
+
     private fun unsigned32(value: ByteArray): Long =
         ByteBuffer.wrap(value, 0, 4).order(ByteOrder.LITTLE_ENDIAN).int.toLong() and 0xFFFF_FFFFL
+
+    private fun unsigned32(value: ByteArray, offset: Int): Long =
+        ByteBuffer.wrap(value, offset, 4).order(ByteOrder.LITTLE_ENDIAN).int.toLong() and 0xFFFF_FFFFL
 
     companion object {
         val SERVICE_UUID: UUID = UUID.fromString("6b9f0001-6e2a-4f72-a11d-545a696e6461")
         val PULSE_UUID: UUID = UUID.fromString("6b9f0002-6e2a-4f72-a11d-545a696e6461")
         val SPO2_UUID: UUID = UUID.fromString("6b9f0003-6e2a-4f72-a11d-545a696e6461")
         val FALLS_UUID: UUID = UUID.fromString("6b9f0004-6e2a-4f72-a11d-545a696e6461")
+        val EXT_SERVICE_UUID: UUID = UUID.fromString("6b9f0010-6e2a-4f72-a11d-545a696e6461")
+        val EVENTS_UUID: UUID = UUID.fromString("6b9f0013-6e2a-4f72-a11d-545a696e6461")
+        val TIME_UUID: UUID = UUID.fromString("6b9f0016-6e2a-4f72-a11d-545a696e6461")
+        private const val EVENT_PACKET_SIZE = 16
         private val CLIENT_CONFIGURATION_UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
         private const val SCAN_WINDOW_MS = 20_000L
         private const val RETRY_DELAY_MS = 3_000L
