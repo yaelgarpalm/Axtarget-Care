@@ -1961,9 +1961,13 @@ class MainActivity : ComponentActivity() {
 
     private fun braceletConnectionLabel(): String {
         val raw = store.prefs.getString("arduino_status", "").orEmpty()
+        val esp32 = store.prefs.getString("esp32s3_status", "").orEmpty()
+        val searching = esp32.contains("buscando", ignoreCase = true) ||
+            esp32.contains("emparejando", ignoreCase = true) ||
+            esp32.contains("conectando", ignoreCase = true)
         return when {
             arduinoConnectionAvailable() -> "Conectada"
-            raw.contains("buscando", ignoreCase = true) -> "Buscando pulsera"
+            raw.contains("buscando", ignoreCase = true) || searching -> "Buscando pulsera"
             else -> "Sin conexión"
         }
     }
@@ -6099,13 +6103,25 @@ class MainActivity : ComponentActivity() {
     }.getOrDefault(false)
     private fun arduinoConnectionAvailable(): Boolean {
         val status = store.prefs.getString("arduino_status", "").orEmpty()
-        val esp32 = store.prefs.getString("esp32s3_status", "").orEmpty()
-        val esp32Live = esp32.contains("conectada por Bluetooth", ignoreCase = true) &&
-            !esp32.contains("desconect", ignoreCase = true) &&
-            System.currentTimeMillis() - store.prefs.getLong("esp32s3_last_sync", 0L) < 15_000L
         return status.contains("conexión activa", ignoreCase = true) ||
             status.contains("conectada por Bluetooth", ignoreCase = true) ||
-            esp32Live
+            esp32ConnectionAvailable()
+    }
+
+    /**
+     * La pulsera ESP32-S3 está conectada cuando el servicio guardó una
+     * sincronización reciente de su estado por BLE y el último mensaje no es
+     * de búsqueda, emparejamiento o desconexión.
+     */
+    private fun esp32ConnectionAvailable(): Boolean {
+        val esp32 = store.prefs.getString("esp32s3_status", "").orEmpty()
+        val fresh = System.currentTimeMillis() - store.prefs.getLong("esp32s3_last_sync", 0L) < 15_000L
+        if (!fresh) return false
+        val lost = listOf(
+            "desconect", "interrumpi", "no respondi", "buscando", "emparejando",
+            "conectando", "no encontrad", "rechaz", "sin conectar",
+        )
+        return lost.none { esp32.contains(it, ignoreCase = true) }
     }
     private fun hideKeyboard() { currentFocus?.let { (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(it.windowToken, 0); it.clearFocus() } }
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
