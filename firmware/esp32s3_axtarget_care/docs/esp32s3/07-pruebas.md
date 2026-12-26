@@ -12,7 +12,8 @@ placa física (COM5) y de lo que sigue pendiente en hardware.
 | Pruebas host del firmware | PC, gcc (w64devkit) | **73 comprobaciones, 0 fallos** | `falldet` 15, `voice` heredado 19, `voice_gate` 20, `ble_proto` 19 |
 | Autotest de la herramienta de voz heredada | PC, Python | **OK** | `train_voice_model.py --selftest`; no evalúa Alkove Spot |
 | Pruebas unitarias Android | Gradle / JVM | **143 pruebas: 140 pasan, 3 fallan** | Fallos preexistentes en `MedicationLabelParserTest`, ajenos a esta integración; `BleProtocolTest` 9/9 |
-| APK debug Android | Gradle | **BUILD SUCCESSFUL** | `app-debug.apk` (137 158 869 B) con configuración local; no se instaló en un teléfono |
+| APK debug Android | Gradle | **BUILD SUCCESSFUL** | `app-debug.apk` (136 294 696 B) con configuración local; no se instaló en un teléfono |
+| APK release Android 2.1.20 | Gradle | **BUILD SUCCESSFUL** | `app-release.apk` (124 020 386 B, SHA-256 `a99bd16a4205147eba275d1b60975d7868eb416c6a70a4c1e1bfd3d039ddffb9`); publicado como `AxTarget-Care-2.1.20.apk` en GitHub Releases; no se instaló en un teléfono |
 | Modelo Alkove Spot | verificación de archivos | **OK** | `spot-q4.mcu` 2 860 168 B, SHA-256 `6f7f52a2…c9687e`; librería `libalkove_spot_esp.a` SHA-256 `02ad0de8…32c21` |
 
 ## Pruebas host (`test/host`)
