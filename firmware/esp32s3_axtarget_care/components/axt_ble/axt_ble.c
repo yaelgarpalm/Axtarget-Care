@@ -87,6 +87,10 @@ static axt_vitals_packet_t s_vitals_value;
 static int gatt_access(uint16_t conn_handle, uint16_t attr_handle, struct ble_gatt_access_ctxt *ctxt,
                        void *arg);
 
+/* Almacén de claves de emparejamiento (NVS). Sin esta inicialización el
+ * emparejamiento con el teléfono no puede guardar claves y se queda colgado. */
+void ble_store_config_init(void);
+
 static struct ble_gatt_chr_def legacy_chars[] = {
     {.uuid = &UUID_LEGACY_BPM.u, .access_cb = gatt_access, .arg = (void *)1, .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_NOTIFY, .val_handle = &s_bpm_handle},
     {.uuid = &UUID_LEGACY_SPO2.u, .access_cb = gatt_access, .arg = (void *)2, .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_NOTIFY, .val_handle = &s_spo2_handle},
@@ -234,11 +238,22 @@ static int gap_event(struct ble_gap_event *event, void *arg)
             s_conn = event->connect.conn_handle;
             s_secured = false;
             ESP_LOGI(TAG, "Teléfono conectado (handle %d)", s_conn);
-            ble_gap_security_initiate(s_conn);
+            int rc = ble_gap_security_initiate(s_conn);
+            if (rc != 0) ESP_LOGW(TAG, "security_initiate: %d", rc);
         } else {
             advertise();
         }
         return 0;
+
+    case BLE_GAP_EVENT_REPEAT_PAIRING: {
+        /* El teléfono intenta emparejar de nuevo con un vínculo anterior:
+         * se descarta el vínculo viejo y se continúa con el nuevo. */
+        struct ble_gap_conn_desc desc;
+        if (ble_gap_conn_find(event->repeat_pairing.conn_handle, &desc) == 0) {
+            ble_store_util_delete_peer(&desc.peer_id_addr);
+        }
+        return BLE_GAP_REPEAT_PAIRING_RETRY;
+    }
 
     case BLE_GAP_EVENT_DISCONNECT:
         ESP_LOGI(TAG, "Desconectado (motivo 0x%02X)", event->disconnect.reason);
@@ -249,7 +264,8 @@ static int gap_event(struct ble_gap_event *event, void *arg)
 
     case BLE_GAP_EVENT_ENC_CHANGE:
         s_secured = (event->enc_change.status == 0);
-        ESP_LOGI(TAG, "Enlace cifrado: %s", s_secured ? "sí" : "no");
+        if (s_secured) ESP_LOGI(TAG, "Enlace cifrado: sí");
+        else ESP_LOGW(TAG, "Enlace cifrado: no (status 0x%02X)", event->enc_change.status);
         return 0;
 
     case BLE_GAP_EVENT_ADV_COMPLETE:
@@ -335,6 +351,7 @@ esp_err_t axt_ble_init(const axt_ble_callbacks_t *callbacks)
     rc = ble_gatts_add_svcs(gatt_services);
     if (rc != 0) return ESP_FAIL;
     ble_svc_gap_device_name_set(DEVICE_NAME);
+    ble_store_config_init();
 
     nimble_port_freertos_init(host_task);
     return ESP_OK;
