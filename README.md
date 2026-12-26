@@ -153,7 +153,7 @@ Nunca agregues <code>.env.local</code>, claves privadas de OAuth, <code>service_
 
 ## Pulsera ESP32-S3-Touch-LCD-1.46
 
-El firmware `firmware/esp32s3_axtarget_care/` migra la pulsera del Arduino UNO Q a la placa Waveshare ESP32-S3-Touch-LCD-1.46 (ESP-IDF 5.5, LVGL 8.3, NimBLE). Conserva el servicio BLE heredado `6b9f0001…` y añade un servicio extendido `6b9f0010…` con estado, constantes vitales, eventos con acuse, configuración, hora, comandos y red.
+El firmware `firmware/esp32s3_axtarget_care/` migra la pulsera del Arduino UNO Q a la placa Waveshare ESP32-S3-Touch-LCD-1.46 (ESP-IDF 5.5, LVGL 8.3, NimBLE). Se anuncia por Bluetooth como **`axtarget watch`** (nombre en el paquete de anuncio principal; el UUID heredado va en la respuesta de escaneo). Conserva el servicio BLE heredado `6b9f0001…` y añade un servicio extendido `6b9f0010…` con estado, constantes vitales, eventos con acuse, configuración, hora, comandos y red.
 
 <p align="center">
   <img src="docs/esp32s3/arquitectura.png" alt="Arquitectura del firmware ESP32-S3 y su integración con la app Android" width="900">
@@ -167,8 +167,9 @@ Funciones implementadas en el firmware:
 - **Pantalla táctil LVGL** de 412×412 con las 20 vistas de Figma (R01–R20), ajuste de hora y reposo, con la identidad visual de AxTarget Care.
 - **BLE + Wi-Fi**: eventos en tiempo real por Bluetooth y API HTTPS local (puerto 8081) con certificado autofirmado, huella publicada por BLE y *pinning* en la app. Sin credenciales Wi-Fi la radio queda apagada y solo queda BLE con monitoreo local.
 - Detección local de caídas y alertas sin Internet; Wi-Fi y sincronización son opcionales.
+- **Emparejamiento BLE**: la pulsera anuncia `axtarget watch` y empareja con enlace cifrado (NimBLE guarda las claves con `ble_store_config_init()` y reintenta si hay un vínculo antiguo).
 
-La app Android mantiene intacto el flujo del UNO Q (`UnoQBleClient` como respaldo) y suma `BleProtocol`, `Esp32S3BleClient` y `Esp32S3LocalAuth`: tarjeta de dispositivo ESP32-S3, hora por BLE (`TIME`), confirmación de eventos (`ACK`), `NET` y polling HTTPS. La ruta ESP32-S3 se activa al pulsar «Conectar pulsera ESP32-S3» en la sección de dispositivos; con ella activa, el servicio no abre una segunda conexión GATT con el UNO Q. Documentación:
+La app Android mantiene intacto el flujo del UNO Q (`UnoQBleClient` como respaldo) y suma `BleProtocol`, `Esp32S3BleClient` y `Esp32S3LocalAuth`: tarjeta de dispositivo ESP32-S3, hora por BLE (`TIME`), confirmación de eventos (`ACK`), `NET` y polling HTTPS. La ruta ESP32-S3 se activa al pulsar «Conectar pulsera ESP32-S3» en la sección de dispositivos o «Buscar pulsera ESP32-S3» en la pantalla de vinculación. La app escanea sin filtro de UUID, acepta el nombre `axtarget watch` (o `AxTarget S3`) y empareja con enlace cifrado; con la ruta activa, el servicio no abre una segunda conexión GATT con el UNO Q. Desde la versión 2.1.22 la app reconoce el vínculo ESP32-S3 cuando la pulsera sincroniza estado en los últimos 15 s. Documentación:
 
 | Documento | Contenido |
 | --- | --- |
