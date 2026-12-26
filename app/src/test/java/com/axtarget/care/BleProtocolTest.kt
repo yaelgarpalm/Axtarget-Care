@@ -100,6 +100,28 @@ class BleProtocolTest {
     }
 
     @Test
+    fun `decodifica configuracion leida de la pulsera`() {
+        val packet = BleProtocol.configPacket(
+            brightness = 65,
+            volume = 40,
+            voiceEnabled = true,
+            fallEnabled = false,
+            voiceThreshold = 75,
+            tzOffsetMinutes = 360,
+        )
+        val config = BleProtocol.parseConfig(packet)
+        assertNotNull(config)
+        requireNotNull(config)
+        assertEquals(65, config.brightness)
+        assertEquals(40, config.volume)
+        assertTrue(config.voiceEnabled)
+        assertTrue(!config.fallEnabled)
+        assertEquals(75, config.voiceThreshold)
+        assertEquals(360, config.tzOffsetMinutes)
+        assertNull(BleProtocol.parseConfig(ByteArray(5)))
+    }
+
+    @Test
     fun `acuse y hora son little endian`() {
         val ack = BleProtocol.ackPacket(0xDEADBEEF)
         assertEquals(4, ack.size)

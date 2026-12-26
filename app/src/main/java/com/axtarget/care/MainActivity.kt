@@ -3879,7 +3879,7 @@ class MainActivity : ComponentActivity() {
                 runCatching { startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }
                     .onFailure { toast("No se pudieron abrir los ajustes Bluetooth.") }
             }
-            v5.row(steps, "Empareja tu pulsera", "Desde los ajustes Bluetooth del sistema.", R.drawable.v5_watch, minHeight = 80, round = true)
+            v5.row(steps, "Empareja tu pulsera", "La app la empareja al conectar; acepta la solicitud si Android la muestra.", R.drawable.v5_watch, minHeight = 80, round = true)
         } else {
             v5.row(steps, "Conecta a la red Wi-Fi", "Usa la misma red que la pulsera.", R.drawable.ic_wifi, minHeight = 80, round = true)
             v5.row(steps, "Revisa la configuración", "Comprueba la dirección de tu dispositivo.", R.drawable.v5_settings, minHeight = 80,
@@ -3889,6 +3889,11 @@ class MainActivity : ComponentActivity() {
         v5.action(body, "Buscar pulsera", R.drawable.v5_bluetooth) {
             selectTab(AxTargetTabs.BRACELET_DIAGNOSTIC)
             requestBraceletService(GuardianMonitorService.ACTION_BRACELET_CONNECT)
+        }
+        if (bluetooth) v5.action(body, "Buscar pulsera ESP32-S3", R.drawable.v5_bluetooth, fill = tz.cardColor, fg = accent) {
+            store.prefs.edit().putBoolean("esp32s3_ble_enabled", true).apply()
+            selectTab(AxTargetTabs.BRACELET_DIAGNOSTIC)
+            requestBraceletService(GuardianMonitorService.ACTION_BRACELET_RECONNECT)
         }
         v5.action(body, "Ver diagnóstico", fill = tz.cardColor, fg = accent) { selectTab(AxTargetTabs.BRACELET_DIAGNOSTIC) }
     }
@@ -4123,8 +4128,9 @@ class MainActivity : ComponentActivity() {
         val esp32 = card(parent)
         esp32.addView(text("Pulsera ESP32-S3 · AxTarget Care", 16, true))
         esp32.addView(text(
-            "Conecta por Bluetooth la pulsera ESP32-S3-Touch-LCD-1.46. Muestra batería, estado de vigilancia, " +
-                "caídas y voz, y recibe los eventos para activar el mismo flujo de alertas del UNO Q.",
+            "Conecta por Bluetooth la pulsera ESP32-S3-Touch-LCD-1.46. La app la empareja y vincula sola. " +
+                "Muestra batería y vigilancia, ajusta su configuración y recibe caídas y voz para activar las " +
+                "llamadas y los SMS a tus contactos de confianza.",
             14, color = muted,
         ).apply { setPadding(0, dp(4), 0, dp(6)) })
         val esp32View = text(esp32SummaryText(), 14, color = muted)
@@ -4140,6 +4146,45 @@ class MainActivity : ComponentActivity() {
             esp32View.text = "Desconectando la pulsera ESP32-S3…"
             requestBraceletService(GuardianMonitorService.ACTION_BRACELET_RECONNECT)
         })
+
+        // Configuración de la pulsera desde el teléfono. Se guarda en este teléfono
+        // y se envía por BLE al aplicar y en cada reconexión.
+        esp32.addView(text("Configuración de la pulsera", 16, true).apply { setPadding(0, dp(14), 0, dp(2)) })
+        esp32.addView(text(
+            "Ajusta los valores y pulsa «Guardar y enviar». Se aplican en la pulsera por Bluetooth y se recuerdan al reconectar.",
+            14, color = muted,
+        ))
+        var cfgBrightness = store.prefs.getInt("esp32s3_cfg_brightness", 80).coerceIn(0, 100)
+        var cfgVolume = store.prefs.getInt("esp32s3_cfg_volume", 70).coerceIn(0, 100)
+        var cfgThreshold = store.prefs.getInt("esp32s3_cfg_threshold", 80).coerceIn(0, 100)
+        var cfgVoice = store.prefs.getBoolean("esp32s3_cfg_voice", true)
+        var cfgFall = store.prefs.getBoolean("esp32s3_cfg_fall", true)
+        val cfgBrightnessLabel = text("Brillo de pantalla: $cfgBrightness%", 14, color = muted).apply { setPadding(0, dp(8), 0, 0) }
+        esp32.addView(cfgBrightnessLabel)
+        esp32.addView(esp32Slider(cfgBrightness) { value -> cfgBrightness = value; cfgBrightnessLabel.text = "Brillo de pantalla: $value%" })
+        val cfgVolumeLabel = text("Volumen del tono: $cfgVolume%", 14, color = muted)
+        esp32.addView(cfgVolumeLabel)
+        esp32.addView(esp32Slider(cfgVolume) { value -> cfgVolume = value; cfgVolumeLabel.text = "Volumen del tono: $value%" })
+        val cfgThresholdLabel = text("Sensibilidad de voz: $cfgThreshold%", 14, color = muted)
+        esp32.addView(cfgThresholdLabel)
+        esp32.addView(esp32Slider(cfgThreshold) { value -> cfgThreshold = value; cfgThresholdLabel.text = "Sensibilidad de voz: $value%" })
+        esp32.addView(switch("Detectar caídas en la pulsera", cfgFall) { cfgFall = it })
+        esp32.addView(switch("Detectar palabras de ayuda en la pulsera", cfgVoice) { cfgVoice = it })
+        val cfgStatus = text("", 14, color = muted)
+        esp32.addView(button("Guardar y enviar a la pulsera", true) {
+            store.prefs.edit()
+                .putInt("esp32s3_cfg_brightness", cfgBrightness)
+                .putInt("esp32s3_cfg_volume", cfgVolume)
+                .putInt("esp32s3_cfg_threshold", cfgThreshold)
+                .putBoolean("esp32s3_cfg_voice", cfgVoice)
+                .putBoolean("esp32s3_cfg_fall", cfgFall)
+                .putBoolean("esp32s3_cfg_saved", true)
+                .apply()
+            GuardianMonitorService.instance?.sendEsp32ConfigFromPrefs()
+            cfgStatus.text = "Configuración guardada. Se envía ahora a la pulsera por Bluetooth; si está desconectada, se enviará al conectar."
+            esp32View.text = esp32SummaryText()
+        })
+        esp32.addView(cfgStatus)
         if (!includeMethodOptions || store.braceletConnectionMode() != AppStore.BRACELET_MODE_WIFI) return
 
         val arduinoUrl = field(parent, "Dirección HTTPS del UNO Q", store.arduinoBaseUrl(),
@@ -4230,6 +4275,18 @@ class MainActivity : ComponentActivity() {
             append(sync)
             append(" · último evento: ")
             append(event)
+            if (store.prefs.getBoolean("esp32s3_cfg_saved", false)) {
+                append("\nConfiguración: brillo ")
+                append(store.prefs.getInt("esp32s3_cfg_brightness", 80))
+                append("% · volumen ")
+                append(store.prefs.getInt("esp32s3_cfg_volume", 70))
+                append("% · voz ")
+                append(if (store.prefs.getBoolean("esp32s3_cfg_voice", true)) "activa" else "apagada")
+                append(" (sensibilidad ")
+                append(store.prefs.getInt("esp32s3_cfg_threshold", 80))
+                append("%) · caídas ")
+                append(if (store.prefs.getBoolean("esp32s3_cfg_fall", true)) "activas" else "pausadas")
+            }
         }
     }
 
@@ -6042,8 +6099,13 @@ class MainActivity : ComponentActivity() {
     }.getOrDefault(false)
     private fun arduinoConnectionAvailable(): Boolean {
         val status = store.prefs.getString("arduino_status", "").orEmpty()
+        val esp32 = store.prefs.getString("esp32s3_status", "").orEmpty()
+        val esp32Live = esp32.contains("conectada por Bluetooth", ignoreCase = true) &&
+            !esp32.contains("desconect", ignoreCase = true) &&
+            System.currentTimeMillis() - store.prefs.getLong("esp32s3_last_sync", 0L) < 15_000L
         return status.contains("conexión activa", ignoreCase = true) ||
-            status.contains("conectada por Bluetooth", ignoreCase = true)
+            status.contains("conectada por Bluetooth", ignoreCase = true) ||
+            esp32Live
     }
     private fun hideKeyboard() { currentFocus?.let { (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(it.windowToken, 0); it.clearFocus() } }
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
@@ -6062,6 +6124,28 @@ class MainActivity : ComponentActivity() {
         tz.field(parent, label, value, input, tag, helper, hintText)
     private fun switch(label: String, value: Boolean, action: (Boolean) -> Unit) =
         tz.switchControl(label, value, action)
+    private fun esp32Slider(initial: Int, onChange: (Int) -> Unit): SeekBar =
+        SeekBar(this).apply {
+            max = 100
+            progress = initial.coerceIn(0, 100)
+            progressTintList = ColorStateList.valueOf(tz.primaryFill)
+            progressBackgroundTintList = ColorStateList.valueOf(tz.outline)
+            thumb = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(tz.cardColor)
+                setStroke(dp(3), tz.primaryFill)
+                setSize(dp(22), dp(22))
+            }
+            thumbTintList = null
+            contentDescription = "Ajuste de la pulsera"
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(bar: SeekBar, value: Int, fromUser: Boolean) {
+                    if (fromUser) onChange(value)
+                }
+                override fun onStartTrackingTouch(bar: SeekBar) = Unit
+                override fun onStopTrackingTouch(bar: SeekBar) = Unit
+            })
+        }
     private fun renderLoadingCard(parent: LinearLayout, message: String = "Cargando información…") {
         tz.loadingState(parent, message)
     }

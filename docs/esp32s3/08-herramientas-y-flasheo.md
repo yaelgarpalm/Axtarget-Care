@@ -173,7 +173,7 @@ El error exacto `DEVELOPER_ERROR`, una pantalla que vuelve sin sesión o un mens
 
 - `test/host`: 73 comprobaciones (falldet 15, pipeline de voz heredado 19, compuerta de voz 20, protocolo BLE 19) sobre módulos portables; sin placa.
 - `idf.py build` con ESP-IDF 5.5.4: compila el firmware, no prueba sensores reales.
-- `./gradlew :app:testDebugUnitTest`: 142 pruebas, 139 pasan; 3 fallos preexistentes en `MedicationLabelParserTest`. `BleProtocolTest` 8/8.
+- `./gradlew :app:testDebugUnitTest`: 143 pruebas, 140 pasan; 3 fallos preexistentes en `MedicationLabelParserTest`. `BleProtocolTest` 9/9.
 - `./gradlew :app:assembleDebug`: compila el APK de depuración.
 - Observado en placa (COM5): flasheo (`app-flash`), arranque estable, pantalla, táctil (init), QMI8658, audio, carga de Alkove Spot y anuncio BLE «AxTarget S3». En pruebas acústicas internas, el motor detectó las 5 frases con PCM de 16 kHz y la detección de «ayuda» con el micrófono real (voz por el altavoz integrado) inició la alerta tipo 2, igual que una caída. El TTS del PC no llegó al micrófono en ese montaje. MAX30102 sin conectar en esa prueba.
 - Teléfono y placa reales: necesarios para Google, callback del navegador, BLE/ACK/eventos, táctil recorriendo R01–R20, MAX30102, caídas y voz reales, Wi-Fi/HTTPS y batería.

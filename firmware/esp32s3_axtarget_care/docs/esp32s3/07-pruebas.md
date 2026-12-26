@@ -11,8 +11,8 @@ placa física (COM5) y de lo que sigue pendiente en hardware.
 | Compilación del firmware | ESP-IDF v5.5.4, Windows | **OK** | `idf.py build`; binario de app `0x22bc60` bytes (2 276 448 B), 46 % libre; flasheado con `idf.py -p COM5 app-flash` |
 | Pruebas host del firmware | PC, gcc (w64devkit) | **73 comprobaciones, 0 fallos** | `falldet` 15, `voice` heredado 19, `voice_gate` 20, `ble_proto` 19 |
 | Autotest de la herramienta de voz heredada | PC, Python | **OK** | `train_voice_model.py --selftest`; no evalúa Alkove Spot |
-| Pruebas unitarias Android | Gradle / JVM | **142 pruebas: 139 pasan, 3 fallan** | Fallos preexistentes en `MedicationLabelParserTest`, ajenos a esta integración; `BleProtocolTest` 8/8 |
-| APK debug Android | Gradle | **BUILD SUCCESSFUL** | `app-debug.apk` (136 294 696 B) con configuración local |
+| Pruebas unitarias Android | Gradle / JVM | **143 pruebas: 140 pasan, 3 fallan** | Fallos preexistentes en `MedicationLabelParserTest`, ajenos a esta integración; `BleProtocolTest` 9/9 |
+| APK debug Android | Gradle | **BUILD SUCCESSFUL** | `app-debug.apk` (137 158 869 B) con configuración local; no se instaló en un teléfono |
 | Modelo Alkove Spot | verificación de archivos | **OK** | `spot-q4.mcu` 2 860 168 B, SHA-256 `6f7f52a2…c9687e`; librería `libalkove_spot_esp.a` SHA-256 `02ad0de8…32c21` |
 
 ## Pruebas host (`test/host`)
@@ -36,10 +36,10 @@ No requieren ESP-IDF ni placa. Compilan los módulos portables:
 
 ## Pruebas Android
 
-- `BleProtocolTest` (8 pruebas): parseo de `STATUS`, `VITALS`, `EVENTS` y
-  `NET`, construcción de paquetes `CONFIG`, `TIME`, `ACK` y credenciales de
-  red, con longitudes y valores little-endian.
-- `:app:testDebugUnitTest`: 142 pruebas, 139 correctas. Los 3 fallos de
+- `BleProtocolTest` (9 pruebas): parseo de `STATUS`, `VITALS`, `EVENTS`,
+  `CONFIG` y `NET`, construcción de paquetes `CONFIG`, `TIME`, `ACK` y
+  credenciales de red, con longitudes y valores little-endian.
+- `:app:testDebugUnitTest`: 143 pruebas, 140 correctas. Los 3 fallos de
   `MedicationLabelParserTest` ya existían antes de esta integración y no se
   tocaron.
 - `:app:assembleDebug`: compila el APK con la app del repositorio más la

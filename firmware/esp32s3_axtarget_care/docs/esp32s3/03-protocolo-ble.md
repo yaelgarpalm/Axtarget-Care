@@ -190,7 +190,7 @@ como respaldo) y suma una ruta dedicada para el ESP32-S3:
 
 - **`BleProtocol.kt`**: UUID, constantes y serialización/parseo de `STATUS`,
   `VITALS`, `EVENTS`, `ACK`, `CONFIG`, `TIME` y `NET`. Cubierto por
-  `BleProtocolTest` (8 pruebas).
+  `BleProtocolTest` (9 pruebas).
 - **`Esp32S3BleClient.kt`**: conexión BLE dedicada al S3; al conectar escribe
   `TIME` con la hora del teléfono (`syncTime()`), lee `STATUS`, `VITALS`,
   `CONFIG`, `INFO` y `NET`, se suscribe a `STATUS`/`VITALS`/`EVENTS` y a las

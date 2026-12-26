@@ -172,11 +172,15 @@ credenciales se guardan en NVS y **se aplican al reiniciar**.
 
 1. Escanear filtrando por el UUID heredado `6b9f0001-…` (compatible con la app
    actual) o por nombre `AxTarget S3`.
-2. Conectar, emparejar y esperar a que `STATUS.flags` tenga el bit 6 (cifrado).
+2. Conectar. Si el teléfono no tiene el vínculo, la app llama a `createBond()`
+   y espera el emparejamiento «Just Works» (sin PIN); al quedar vinculado
+   conecta. El firmware inicia la seguridad al conectar y confirma con el bit 6
+   de `STATUS.flags` (cifrado).
 3. Escribir `TIME` con la hora del teléfono (una vez por conexión).
-4. Leer `STATUS`, `VITALS`, `CONFIG` e `INFO`. (`Esp32S3BleClient` ya dispone de
-   métodos para escribir `CONFIG`, `COMMAND` y `NET`, pero la UI Android todavía
-   no expone brillo, volumen ni Wi-Fi; se aplican desde la pantalla del reloj.)
+4. Leer `CONFIG`, `STATUS`, `VITALS` y `NET` de uno en uno (Android GATT solo
+   admite una operación a la vez). Con lo leído, la app envía la configuración
+   guardada en el teléfono (`CONFIG`) si existe; si no, adopta la de la pulsera.
+   La provisión Wi-Fi (`NET`) todavía no se expone en la interfaz.
 5. Suscribirse a `STATUS`, `VITALS`, `EVENTS` (y las tres heredadas si se
    mantiene el código anterior).
 6. Por cada `EVENTS`: guardar en Room/Supabase, ejecutar el flujo de alertas y
@@ -190,26 +194,39 @@ como respaldo) y suma una ruta dedicada para el ESP32-S3:
 
 - **`BleProtocol.kt`**: UUID, constantes y serialización/parseo de `STATUS`,
   `VITALS`, `EVENTS`, `ACK`, `CONFIG`, `TIME` y `NET`. Cubierto por
-  `BleProtocolTest` (8 pruebas).
-- **`Esp32S3BleClient.kt`**: conexión BLE dedicada al S3; al conectar escribe
-  `TIME` con la hora del teléfono (`syncTime()`), lee `STATUS`, `VITALS`,
-  `CONFIG`, `INFO` y `NET`, se suscribe a `STATUS`/`VITALS`/`EVENTS` y a las
-  tres características heredadas, y envía `ACK` por cada evento recibido.
+  `BleProtocolTest` (9 pruebas).
+- **`Esp32S3BleClient.kt`**: conexión BLE dedicada al S3. Empareja la pulsera
+  sola (receptor de `ACTION_BOND_STATE_CHANGED`, `createBond()` y tiempo límite
+  de 20 s), reconecta si falla y lee `CONFIG`/`STATUS`/`VITALS`/`NET` de forma
+  secuencial; después escribe `TIME` y avisa a la interfaz (`onConfig`,
+  `onReady`). Se suscribe a `STATUS`/`VITALS`/`EVENTS` y a las tres
+  características heredadas, y envía `ACK` por cada evento recibido.
 - **`Esp32S3LocalAuth.kt`**: guarda por dispositivo la URL base, la huella
   TLS y el token que publica `NET`, para el polling HTTPS.
 - **`MainActivity` + `GuardianMonitorService`**: tarjeta del dispositivo
   ESP32-S3 en la sección de dispositivos con estado (conectada/desconectada),
-  batería, voz, caídas, última sincronización y último evento. El botón
-  «Conectar pulsera ESP32-S3» activa `esp32s3_ble_enabled`; con eso el servicio
+  batería, voz, caídas, última sincronización, último evento y configuración
+  enviada. El botón «Conectar pulsera ESP32-S3» (y «Buscar pulsera ESP32-S3» en
+  la pantalla de vinculación) activa `esp32s3_ble_enabled`; con eso el servicio
   usa `Esp32S3BleClient` y **no** abre `UnoQBleClient` en modo BLE (evita dos
-  conexiones GATT).
+  conexiones GATT). «Conectar o volver a conectar» y «Buscar de nuevo» reinician
+  el cliente.
+- **Configuración desde el teléfono**: la tarjeta incluye deslizadores de
+  brillo, volumen y sensibilidad de voz, y conmutadores de detección de caídas
+  y de voz. «Guardar y enviar a la pulsera» guarda los valores en el teléfono
+  (`esp32s3_cfg_*`) y, si está conectada, escribe `CONFIG`; al reconectar se
+  reenvía la configuración del teléfono. Si el teléfono no tiene una guardada,
+  adopta la que lee de la pulsera.
 - **Eventos**: `handleEsp32Event` recibe `FALL` (1), `VOICE_HELP` (2),
   `MANUAL_HELP` (3), `FALL_CANCELLED` (4) y `SYSTEM` (5), persiste el evento en
   el registro local (y en Supabase cuando hay red) y ejecuta el flujo de
-  alertas existente. La ayuda por voz o manual llega del firmware como alerta ya
-  confirmada (sin toque): en la app no abre cuenta regresiva nueva, dispara la
-  alerta de inmediato. La caída usa la cuenta regresiva de 20 s del firmware y
-  `FALL_CANCELLED` la cancela.
+  alertas existente. La caída abre la cuenta regresiva de 20 s en el teléfono
+  y la ayuda por voz o manual dispara la alerta de inmediato; al terminar, el
+  servicio envía SMS y llama a los contactos de confianza. `FALL_CANCELLED`
+  cancela la cuenta regresiva. Esto funciona aunque el monitoreo del
+  acelerómetro del teléfono esté apagado, siempre que la pulsera esté
+  vinculada: el servicio no se detiene mientras `bracelet_connection_enabled`
+  esté activo.
 - **Polling HTTPS**: cuando `esp32s3_prefer_poll` está activo y hay URL base,
   huella y token guardados, `GuardianMonitorService` consulta
   `https://<ip>:8081/api/v1/sensor` y `/api/v1/stats` fijando la huella
@@ -221,13 +238,15 @@ como respaldo) y suma una ruta dedicada para el ESP32-S3:
 
 Pendiente en Android (no implementado o no probado en teléfono):
 
-- Exponer en la UI la configuración (`CONFIG`: brillo, volumen, umbral de voz)
-  y la provisión Wi-Fi (`NET`); el cliente ya tiene los métodos.
+- Exponer en la UI la provisión Wi-Fi (`NET`); el cliente ya tiene el método.
+- Los comandos `COMMAND` (1 iniciar, 2 detener vigilancia, 3 cancelar alerta,
+  4 borrar eventos, 5 calibrar IMU) tienen método en el cliente pero no botones
+  en la interfaz.
 - No hay recuperación histórica de eventos por BLE en la app: si se pierde una
   notificación `EVENTS` sin `ACK`, el evento sigue en el CSV del dispositivo y
   se obtiene por HTTPS (`/api/v1/stats`).
-- Falta probar emparejamiento, reconexión, ACK, alertas y sincronización con un
-  teléfono físico.
+- Falta probar emparejamiento, reconexión, ACK, configuración desde el
+  teléfono, alertas y sincronización con un teléfono físico.
 
 Si en el futuro se cambian UUID o estructuras, hay que versionar: el campo
 `version_major/minor/patch` de `STATUS` permite que la app negocie. La práctica

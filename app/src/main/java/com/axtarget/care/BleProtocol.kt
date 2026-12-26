@@ -104,6 +104,15 @@ internal object BleProtocol {
 
     data class NetInfo(val fingerprint: String, val ip: String, val apMode: Boolean, val token: String)
 
+    data class Config(
+        val brightness: Int,
+        val volume: Int,
+        val voiceEnabled: Boolean,
+        val fallEnabled: Boolean,
+        val voiceThreshold: Int,
+        val tzOffsetMinutes: Int,
+    )
+
     fun parseStatus(bytes: ByteArray): Status? {
         if (bytes.size < 20) return null
         val b = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
@@ -154,6 +163,24 @@ internal object BleProtocol {
             token = json.optString("token", ""),
         )
     }.getOrNull()
+
+    fun parseConfig(bytes: ByteArray): Config? {
+        if (bytes.size < 6) return null
+        val b = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+        val brightness = b.get(0).toInt() and 0xFF
+        val volume = b.get(1).toInt() and 0xFF
+        val flags = b.get(2).toInt() and 0xFF
+        val threshold = b.get(3).toInt() and 0xFF
+        val tz = b.getShort(4).toInt()
+        return Config(
+            brightness = brightness.coerceAtMost(100),
+            volume = volume.coerceAtMost(100),
+            voiceEnabled = flags and 0x01 != 0,
+            fallEnabled = flags and 0x02 != 0,
+            voiceThreshold = threshold.coerceAtMost(100),
+            tzOffsetMinutes = tz,
+        )
+    }
 
     fun configPacket(
         brightness: Int,

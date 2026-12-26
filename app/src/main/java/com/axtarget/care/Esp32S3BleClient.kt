@@ -12,7 +12,10 @@ import android.bluetooth.le.ScanCallback
 import android.bluetooth.le.ScanFilter
 import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Handler
@@ -28,8 +31,13 @@ import java.util.UUID
  * Cliente BLE del ESP32-S3-Touch-LCD-1.46.
  *
  * Usa el mismo servicio heredado que el UNO Q (la app puede seguir filtrando por
- * 6b9f0001…) y detecta el servicio extendido para estado, constantes vitales y
- * eventos. Exige vínculo cifrado, igual que [UnoQBleClient].
+ * 6b9f0001…) y detecta el servicio extendido para estado, constantes vitales,
+ * eventos y configuración.
+ *
+ * La app empareja la pulsera automáticamente (emparejamiento «Just Works» con
+ * enlace LE Secure Connections): si Android no tiene el vínculo, lo crea y
+ * conecta al terminar. El firmware exige enlace cifrado para escrituras y para
+ * la característica de red.
  *
  * No requiere Internet: todo el intercambio es local por Bluetooth.
  */
@@ -40,6 +48,8 @@ internal class Esp32S3BleClient(
     private val onEvent: (BleProtocol.Event) -> Unit = {},
     private val onDeviceStatus: (BleProtocol.Status) -> Unit = {},
     private val onNetInfo: (BleProtocol.NetInfo) -> Unit = {},
+    private val onConfig: (BleProtocol.Config) -> Unit = {},
+    private val onReady: () -> Unit = {},
 ) {
     private val appContext = context.applicationContext
     private val handler = Handler(Looper.getMainLooper())
@@ -49,12 +59,18 @@ internal class Esp32S3BleClient(
     private var gatt: BluetoothGatt? = null
     private var scanning = false
     private var active = false
-    private var pairingHintShown = false
+
+    private var pendingDevice: BluetoothDevice? = null
+    private var bondRequested = false
+    private var receiverRegistered = false
 
     private var notifyQueue = emptyList<BluetoothGattCharacteristic>()
     private var notifyIndex = 0
     private val writes = ArrayDeque<Pair<UUID, ByteArray>>()
     private var writeInFlight = false
+    private val reads = ArrayDeque<UUID>()
+    private var readInFlight = false
+    private var setupDone = false
 
     private var bpm: Int? = null
     private var spo2: Int? = null
@@ -70,13 +86,61 @@ internal class Esp32S3BleClient(
     private val scanTimeoutTask = Runnable {
         if (active && scanning) {
             stopScan()
-            retry("ESP32-S3 no encontrado. Empareja la pulsera en Ajustes de Bluetooth y vuelve a conectar.")
+            retry("ESP32-S3 no encontrado. Acerca la pulsera, comprueba que esté encendida y vuelve a conectar.")
+        }
+    }
+
+    private val connectTimeoutTask = Runnable {
+        val current = gatt
+        if (active && current != null && !isConnected) {
+            disconnectAndRetry(current, "La pulsera ESP32-S3 no respondió a tiempo; buscando de nuevo…")
+        }
+    }
+
+    private val bondTimeoutTask = Runnable {
+        val device = pendingDevice ?: return@Runnable
+        if (gatt != null) return@Runnable
+        if (device.bondState == BluetoothDevice.BOND_BONDED) {
+            connectPending()
+        } else {
+            pendingDevice = null
+            bondRequested = false
+            retry("Android no completó el emparejamiento de la pulsera ESP32-S3. Acepta la solicitud si aparece y vuelve a conectar.")
+        }
+    }
+
+    private val bondReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action != BluetoothDevice.ACTION_BOND_STATE_CHANGED) return
+            val device = if (Build.VERSION.SDK_INT >= 33) {
+                intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java)
+            } else {
+                @Suppress("DEPRECATION")
+                intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE)
+            }
+            val expected = pendingDevice ?: return
+            if (device == null || runCatching { device.address != expected.address }.getOrDefault(true)) return
+            val state = intent.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, BluetoothDevice.BOND_NONE)
+            val previous = intent.getIntExtra(EXTRA_PREVIOUS_BOND_STATE, BluetoothDevice.BOND_NONE)
+            when (state) {
+                BluetoothDevice.BOND_BONDED -> {
+                    handler.removeCallbacks(bondTimeoutTask)
+                    connectPending()
+                }
+                BluetoothDevice.BOND_NONE -> if (bondRequested && previous == BluetoothDevice.BOND_BONDING) {
+                    handler.removeCallbacks(bondTimeoutTask)
+                    pendingDevice = null
+                    bondRequested = false
+                    retry("No se pudo emparejar la pulsera ESP32-S3. Acepta la solicitud de emparejamiento y vuelve a conectar.")
+                }
+            }
         }
     }
 
     fun start() {
         if (active) return
         active = true
+        registerBondReceiver()
         handler.post { beginScan() }
     }
 
@@ -86,13 +150,37 @@ internal class Esp32S3BleClient(
         hasExtendedService = false
         handler.removeCallbacksAndMessages(null)
         stopScan()
+        unregisterBondReceiver()
+        pendingDevice = null
+        bondRequested = false
         notifyQueue = emptyList()
         writes.clear()
         writeInFlight = false
+        reads.clear()
+        readInFlight = false
+        setupDone = false
         bpm = null; spo2 = null; falls = null; status = null
         runCatching { gatt?.disconnect(); gatt?.close() }
         gatt = null
-        pairingHintShown = false
+    }
+
+    private fun registerBondReceiver() {
+        if (receiverRegistered) return
+        runCatching {
+            val filter = IntentFilter(BluetoothDevice.ACTION_BOND_STATE_CHANGED)
+            if (Build.VERSION.SDK_INT >= 33) {
+                appContext.registerReceiver(bondReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                appContext.registerReceiver(bondReceiver, filter)
+            }
+            receiverRegistered = true
+        }
+    }
+
+    private fun unregisterBondReceiver() {
+        if (!receiverRegistered) return
+        runCatching { appContext.unregisterReceiver(bondReceiver) }
+        receiverRegistered = false
     }
 
     private fun hasScanPermission(): Boolean = if (Build.VERSION.SDK_INT >= 31) {
@@ -101,7 +189,7 @@ internal class Esp32S3BleClient(
     } else appContext.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
     private fun beginScan() {
-        if (!active || isConnected || gatt != null || scanning) return
+        if (!active || isConnected || gatt != null || scanning || pendingDevice != null) return
         if (!hasScanPermission()) {
             publishStatus("Permite dispositivos cercanos para conectar la pulsera ESP32-S3.")
             return
@@ -120,7 +208,6 @@ internal class Esp32S3BleClient(
             return
         }
         publishStatus("Buscando la pulsera ESP32-S3 por Bluetooth…")
-        pairingHintShown = false
         val callback = object : ScanCallback() {
             override fun onScanResult(callbackType: Int, result: ScanResult) {
                 if (!active || gatt != null) return
@@ -129,19 +216,23 @@ internal class Esp32S3BleClient(
                 // un UNO Q), no se intenta conectar para no interferir.
                 val advertisedName = result.scanRecord?.deviceName ?: result.device.name
                 if (!advertisedName.isNullOrBlank() && !advertisedName.startsWith(EXPECTED_NAME)) return
-                if (!UnoQBlePolicy.mayConnect(result.device.bondState == BluetoothDevice.BOND_BONDED)) {
-                    if (!pairingHintShown) {
-                        pairingHintShown = true
-                        publishStatus("Vincula la pulsera ESP32-S3 en Ajustes de Bluetooth antes de conectar; no se aceptan dispositivos sin emparejar.")
-                    }
-                    return
-                }
                 stopScan()
-                publishStatus("Pulsera encontrada; conectando…")
-                gatt = runCatching {
-                    result.device.connectGatt(appContext, false, gattCallback, BluetoothDevice.TRANSPORT_LE)
-                }.getOrNull()
-                if (gatt == null) retry("No se pudo abrir la conexión BLE.")
+                pendingDevice = result.device
+                val bonded = runCatching { result.device.bondState == BluetoothDevice.BOND_BONDED }.getOrDefault(false)
+                if (bonded) {
+                    connectPending()
+                } else {
+                    publishStatus("Pulsera encontrada; emparejando con el teléfono…")
+                    bondRequested = true
+                    val started = runCatching { result.device.createBond() }.getOrDefault(false)
+                    if (!started) {
+                        bondRequested = false
+                        connectPending()
+                    } else {
+                        handler.removeCallbacks(bondTimeoutTask)
+                        handler.postDelayed(bondTimeoutTask, BOND_TIMEOUT_MS)
+                    }
+                }
             }
 
             override fun onScanFailed(errorCode: Int) {
@@ -159,18 +250,32 @@ internal class Esp32S3BleClient(
         handler.postDelayed(scanTimeoutTask, SCAN_WINDOW_MS)
     }
 
+    private fun connectPending() {
+        val device = pendingDevice ?: return
+        if (!active || gatt != null || isConnected) return
+        pendingDevice = null
+        bondRequested = false
+        publishStatus("Pulsera encontrada; conectando…")
+        val opened = runCatching {
+            device.connectGatt(appContext, false, gattCallback, BluetoothDevice.TRANSPORT_LE)
+        }.getOrNull()
+        gatt = opened
+        if (opened == null) {
+            retry("No se pudo abrir la conexión BLE.")
+            return
+        }
+        handler.removeCallbacks(connectTimeoutTask)
+        handler.postDelayed(connectTimeoutTask, CONNECT_TIMEOUT_MS)
+    }
+
     private val gattCallback = object : BluetoothGattCallback() {
         override fun onConnectionStateChange(connectedGatt: BluetoothGatt, status: Int, newState: Int) {
             if (status != BluetoothGatt.GATT_SUCCESS) {
-                disconnectAndRetry(connectedGatt, "La conexión BLE de la pulsera ESP32-S3 se interrumpió.")
+                disconnectAndRetry(connectedGatt, "La conexión BLE de la pulsera ESP32-S3 se interrumpió ($status).")
                 return
             }
             when (newState) {
                 BluetoothProfile.STATE_CONNECTED -> {
-                    if (!UnoQBlePolicy.mayConnect(connectedGatt.device.bondState == BluetoothDevice.BOND_BONDED)) {
-                        disconnectAndRetry(connectedGatt, "Se rechazó una pulsera sin vínculo Bluetooth cifrado.")
-                        return
-                    }
                     gatt = connectedGatt
                     val started = runCatching { connectedGatt.discoverServices() }.getOrDefault(false)
                     if (!started) disconnectAndRetry(connectedGatt, "No se pudieron consultar los servicios BLE.")
@@ -192,6 +297,7 @@ internal class Esp32S3BleClient(
                 disconnectAndRetry(connectedGatt, "La pulsera no ofrece el servicio AxTarget esperado.")
                 return
             }
+            handler.removeCallbacks(connectTimeoutTask)
             val extended = connectedGatt.getService(BleProtocol.EXT_SERVICE)
             hasExtendedService = extended != null
             val chars = mutableListOf(pulse, oxygen, fallCount)
@@ -235,14 +341,12 @@ internal class Esp32S3BleClient(
             value: ByteArray,
             status: Int,
         ) {
-            if (status == BluetoothGatt.GATT_SUCCESS) acceptNotification(connectedGatt, characteristic, value)
+            finishRead(connectedGatt, characteristic, value, status)
         }
 
         @Suppress("DEPRECATION")
         override fun onCharacteristicRead(connectedGatt: BluetoothGatt, characteristic: BluetoothGattCharacteristic, status: Int) {
-            if (status == BluetoothGatt.GATT_SUCCESS) {
-                acceptNotification(connectedGatt, characteristic, characteristic.value ?: ByteArray(0))
-            }
+            finishRead(connectedGatt, characteristic, characteristic.value ?: ByteArray(0), status)
         }
 
         override fun onCharacteristicWrite(connectedGatt: BluetoothGatt, characteristic: BluetoothGattCharacteristic, status: Int) {
@@ -260,9 +364,7 @@ internal class Esp32S3BleClient(
                 if (hasExtendedService) "Pulsera ESP32-S3 conectada (protocolo extendido); recibiendo datos."
                 else "Pulsera ESP32-S3 conectada (solo servicio heredado)."
             )
-            // Sincroniza el RTC del dispositivo con la hora del teléfono.
-            if (hasExtendedService) syncTime()
-            readInitialValues(connectedGatt)
+            if (hasExtendedService) beginSetup(connectedGatt) else finishSetup(connectedGatt)
             return
         }
         if (!connectedGatt.setCharacteristicNotification(characteristic, true)) {
@@ -285,12 +387,58 @@ internal class Esp32S3BleClient(
         if (result != BluetoothGatt.GATT_SUCCESS) disconnectAndRetry(connectedGatt, "No se pudo activar una notificación BLE.")
     }
 
-    /** Lee estado, vitales y eventos pendientes tras suscribirse. */
-    private fun readInitialValues(connectedGatt: BluetoothGatt) {
-        val service = connectedGatt.getService(BleProtocol.EXT_SERVICE) ?: return
-        listOf(BleProtocol.EXT_STATUS, BleProtocol.EXT_VITALS, BleProtocol.EXT_EVENTS, BleProtocol.EXT_NET).forEach { uuid ->
-            service.getCharacteristic(uuid)?.let { runCatching { connectedGatt.readCharacteristic(it) } }
+    /** Lee configuración, estado, vitales y red, una operación a la vez. */
+    private fun beginSetup(connectedGatt: BluetoothGatt) {
+        setupDone = false
+        reads.clear()
+        listOf(BleProtocol.EXT_CONFIG, BleProtocol.EXT_STATUS, BleProtocol.EXT_VITALS, BleProtocol.EXT_NET).forEach(reads::add)
+        readInFlight = false
+        readNext(connectedGatt)
+        handler.removeCallbacks(setupTimeoutTask)
+        handler.postDelayed(setupTimeoutTask, SETUP_TIMEOUT_MS)
+    }
+
+    private fun readNext(connectedGatt: BluetoothGatt) {
+        if (readInFlight || setupDone) return
+        var uuid = reads.pollFirst()
+        while (uuid != null) {
+            val characteristic = connectedGatt.getService(BleProtocol.EXT_SERVICE)?.getCharacteristic(uuid)
+            if (characteristic != null) {
+                readInFlight = true
+                val ok = runCatching { connectedGatt.readCharacteristic(characteristic) }.getOrDefault(false)
+                if (ok) return
+                readInFlight = false
+            }
+            uuid = reads.pollFirst()
         }
+        finishSetup(connectedGatt)
+    }
+
+    private fun finishRead(
+        connectedGatt: BluetoothGatt,
+        characteristic: BluetoothGattCharacteristic,
+        value: ByteArray,
+        status: Int,
+    ) {
+        if (status == BluetoothGatt.GATT_SUCCESS) acceptNotification(connectedGatt, characteristic, value)
+        if (!setupDone && characteristic.uuid in SETUP_UUIDS) {
+            readInFlight = false
+            readNext(connectedGatt)
+        }
+    }
+
+    private val setupTimeoutTask = Runnable {
+        val current = gatt
+        if (current != null) finishSetup(current)
+    }
+
+    private fun finishSetup(connectedGatt: BluetoothGatt) {
+        if (setupDone) return
+        setupDone = true
+        handler.removeCallbacks(setupTimeoutTask)
+        // Sincroniza el RTC del dispositivo con la hora del teléfono.
+        syncTime()
+        handler.post { onReady() }
     }
 
     private fun acceptNotification(connectedGatt: BluetoothGatt, characteristic: BluetoothGattCharacteristic, value: ByteArray) {
@@ -310,6 +458,9 @@ internal class Esp32S3BleClient(
             }
             BleProtocol.EXT_EVENTS -> BleProtocol.parseEvent(value)?.let { event ->
                 handler.post { onEvent(event) }
+            }
+            BleProtocol.EXT_CONFIG -> BleProtocol.parseConfig(value)?.let { config ->
+                handler.post { onConfig(config) }
             }
             BleProtocol.EXT_NET -> {
                 val text = value.toString(Charsets.UTF_8)
@@ -359,28 +510,27 @@ internal class Esp32S3BleClient(
 
     private fun writeNext(connectedGatt: BluetoothGatt) {
         if (writeInFlight) return
-        val next = writes.pollFirst() ?: return
-        val characteristic = connectedGatt.getService(BleProtocol.EXT_SERVICE)?.getCharacteristic(next.first)
-        if (characteristic == null) {
-            publishStatus("La pulsera no expone la característica de escritura.")
-            writeNext(connectedGatt)
-            return
-        }
-        writeInFlight = true
-        val ok = if (Build.VERSION.SDK_INT >= 33) {
-            connectedGatt.writeCharacteristic(characteristic, next.second, BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT) ==
-                BluetoothGatt.GATT_SUCCESS
-        } else {
-            @Suppress("DEPRECATION")
-            characteristic.writeType = BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
-            @Suppress("DEPRECATION")
-            characteristic.value = next.second
-            @Suppress("DEPRECATION")
-            connectedGatt.writeCharacteristic(characteristic)
-        }
-        if (!ok) {
-            writeInFlight = false
-            publishStatus("No se pudo enviar un comando a la pulsera.")
+        var next = writes.pollFirst()
+        while (next != null) {
+            val characteristic = connectedGatt.getService(BleProtocol.EXT_SERVICE)?.getCharacteristic(next.first)
+            if (characteristic != null) {
+                writeInFlight = true
+                val ok = if (Build.VERSION.SDK_INT >= 33) {
+                    connectedGatt.writeCharacteristic(characteristic, next.second, BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT) ==
+                        BluetoothGatt.GATT_SUCCESS
+                } else {
+                    @Suppress("DEPRECATION")
+                    characteristic.writeType = BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
+                    @Suppress("DEPRECATION")
+                    characteristic.value = next.second
+                    @Suppress("DEPRECATION")
+                    connectedGatt.writeCharacteristic(characteristic)
+                }
+                if (ok) return
+                writeInFlight = false
+                publishStatus("No se pudo enviar un comando a la pulsera.")
+            }
+            next = writes.pollFirst()
         }
     }
 
@@ -415,12 +565,19 @@ internal class Esp32S3BleClient(
     }
 
     private fun disconnectAndRetry(connectedGatt: BluetoothGatt, message: String) {
+        handler.removeCallbacks(connectTimeoutTask)
+        handler.removeCallbacks(setupTimeoutTask)
         if (gatt === connectedGatt) gatt = null
         isConnected = false
         hasExtendedService = false
         notifyQueue = emptyList()
         writes.clear()
         writeInFlight = false
+        reads.clear()
+        readInFlight = false
+        setupDone = false
+        pendingDevice = null
+        bondRequested = false
         bpm = null; spo2 = null; falls = null; status = null
         runCatching { connectedGatt.disconnect(); connectedGatt.close() }
         retry(message)
@@ -454,7 +611,17 @@ internal class Esp32S3BleClient(
     companion object {
         private const val SCAN_WINDOW_MS = 20_000L
         private const val RETRY_DELAY_MS = 3_000L
+        private const val CONNECT_TIMEOUT_MS = 15_000L
+        private const val BOND_TIMEOUT_MS = 20_000L
+        private const val SETUP_TIMEOUT_MS = 4_000L
+        private const val EXTRA_PREVIOUS_BOND_STATE = "android.bluetooth.device.extra.PREVIOUS_BOND_STATE"
         /** Nombre anunciado por el firmware ESP32-S3 (ble_gap_adv_rsp_set_fields). */
         private const val EXPECTED_NAME = "AxTarget S3"
+        private val SETUP_UUIDS = setOf(
+            BleProtocol.EXT_CONFIG,
+            BleProtocol.EXT_STATUS,
+            BleProtocol.EXT_VITALS,
+            BleProtocol.EXT_NET,
+        )
     }
 }

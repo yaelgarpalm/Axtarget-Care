@@ -87,6 +87,7 @@ class GuardianMonitorService : Service(), SensorEventListener {
                 store.prefs.edit().putBoolean("bracelet_connection_enabled", true).apply()
                 handler.removeCallbacks(arduinoPoll)
                 stopUnoQBleClient()
+                stopEsp32BleClient()
             }
         }
         if (intent?.action == ACTION_START) store.prefs.edit()
@@ -310,7 +311,51 @@ class GuardianMonitorService : Service(), SensorEventListener {
             onEvent = { event -> handler.post { handleEsp32Event(event) } },
             onDeviceStatus = { status -> handler.post { storeEsp32Status(status) } },
             onNetInfo = { info -> handler.post { handleEsp32NetInfo(info) } },
+            onConfig = { config -> handler.post { storeEsp32Config(config) } },
+            onReady = { handler.post { onEsp32Ready() } },
         ).also { it.start() }
+    }
+
+    /** Envía a la pulsera la configuración guardada en el teléfono. */
+    internal fun sendEsp32ConfigFromPrefs() {
+        val client = esp32BleClient ?: return
+        if (!client.isConnected) return
+        val p = store.prefs
+        val tzOffset = java.util.TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 60000
+        client.sendConfig(
+            brightness = p.getInt("esp32s3_cfg_brightness", 80).coerceIn(0, 100),
+            volume = p.getInt("esp32s3_cfg_volume", 70).coerceIn(0, 100),
+            voiceEnabled = p.getBoolean("esp32s3_cfg_voice", true),
+            fallEnabled = p.getBoolean("esp32s3_cfg_fall", true),
+            voiceThreshold = p.getInt("esp32s3_cfg_threshold", 80).coerceIn(0, 100),
+            tzOffsetMinutes = tzOffset,
+        )
+    }
+
+    /** Al conectar: hora del teléfono y, si existe, la configuración del teléfono. */
+    private fun onEsp32Ready() {
+        if (esp32BleClient == null) return
+        if (store.prefs.getBoolean("esp32s3_cfg_saved", false)) {
+            sendEsp32ConfigFromPrefs()
+            store.event("ESP32-S3: configuración del teléfono enviada a la pulsera.")
+        }
+    }
+
+    /**
+     * Configuración leída de la pulsera al conectar. Si el teléfono ya guardó una,
+     * se conserva la del teléfono y se envía; si no, se adopta la de la pulsera.
+     */
+    private fun storeEsp32Config(config: BleProtocol.Config) {
+        if (store.prefs.getBoolean("esp32s3_cfg_saved", false)) return
+        store.prefs.edit()
+            .putInt("esp32s3_cfg_brightness", config.brightness)
+            .putInt("esp32s3_cfg_volume", config.volume)
+            .putBoolean("esp32s3_cfg_voice", config.voiceEnabled)
+            .putBoolean("esp32s3_cfg_fall", config.fallEnabled)
+            .putInt("esp32s3_cfg_threshold", config.voiceThreshold)
+            .putBoolean("esp32s3_cfg_saved", true)
+            .apply()
+        store.event("ESP32-S3: configuración leída de la pulsera.")
     }
 
     private fun stopEsp32BleClient() {
@@ -330,6 +375,7 @@ class GuardianMonitorService : Service(), SensorEventListener {
             .putInt("esp32s3_state", status.state)
             .putBoolean("esp32s3_voice_enabled", status.voiceEnabled)
             .putBoolean("esp32s3_fall_enabled", status.fallEnabled)
+            .putBoolean("esp32s3_monitoring", status.monitoring)
             .putBoolean("esp32s3_model_loaded", status.modelLoaded)
             .putString("esp32s3_firmware", status.version)
             .putLong("esp32s3_last_sync", System.currentTimeMillis())
@@ -373,7 +419,7 @@ class GuardianMonitorService : Service(), SensorEventListener {
         when (event.type) {
             BleProtocol.EVENT_FALL -> {
                 store.event("ESP32-S3: caída detectada (pico ${event.peakMg} mg, giro ${event.rotationDeg}°).")
-                val startsAlert = monitoring && gate.state == IncidentGate.State.IDLE &&
+                val startsAlert = gate.state == IncidentGate.State.IDLE &&
                     beginCountdown(source = "esp32s3", occurredAtMillis = occurredAt, queueFallEvent = false)
                 if (!startsAlert) {
                     store.telemetry.queueFallEvent(
@@ -394,7 +440,7 @@ class GuardianMonitorService : Service(), SensorEventListener {
             BleProtocol.EVENT_VOICE_HELP -> {
                 store.event("ESP32-S3: solicitud de ayuda por voz (${event.confidence / 10}%).")
                 var incidentId: String? = null
-                if (monitoring && gate.state == IncidentGate.State.IDLE &&
+                if (gate.state == IncidentGate.State.IDLE &&
                     beginCountdown(
                         duration = 0L,
                         source = "esp32s3_voice",
@@ -419,7 +465,7 @@ class GuardianMonitorService : Service(), SensorEventListener {
             BleProtocol.EVENT_MANUAL_HELP -> {
                 store.event("ESP32-S3: solicitud de ayuda manual.")
                 var incidentId: String? = null
-                if (monitoring && gate.state == IncidentGate.State.IDLE &&
+                if (gate.state == IncidentGate.State.IDLE &&
                     beginCountdown(
                         duration = 0L,
                         source = "esp32s3_manual",
@@ -506,7 +552,7 @@ class GuardianMonitorService : Service(), SensorEventListener {
 
         if (type == "fall_cancelled") {
             if (gate.state == IncidentGate.State.COUNTDOWN) cancelCountdown()
-        } else if (monitoring && gate.state == IncidentGate.State.IDLE) {
+        } else if (gate.state == IncidentGate.State.IDLE) {
             val immediate = type == "voice_help_detected" || type == "manual_help"
             beginCountdown(
                 duration = if (immediate) 0L else 20_000L,
@@ -571,7 +617,8 @@ class GuardianMonitorService : Service(), SensorEventListener {
         if (Build.VERSION.SDK_INT >= 33 && !has(Manifest.permission.POST_NOTIFICATIONS)) {
             store.prefs.edit().putBoolean("monitor_enabled", false).apply()
             store.event("Monitoreo en pausa: permite notificaciones para ver y cancelar las alertas.")
-            stopForeground(STOP_FOREGROUND_REMOVE); stopSelf(); return false
+            if (!braceletLinkEnabled()) { stopForeground(STOP_FOREGROUND_REMOVE); stopSelf() }
+            return false
         }
         if (!gate.begin(token)) return false
         holdIncidentWakeLock()
@@ -763,7 +810,7 @@ class GuardianMonitorService : Service(), SensorEventListener {
     }
     private fun cancelCountdown() {
         val incident = gate.id.orEmpty()
-        if (!gate.cancel()) { if (!monitoring && gate.state == IncidentGate.State.IDLE) stopSelf(); return }
+        if (!gate.cancel()) { if (!monitoring && gate.state == IncidentGate.State.IDLE && !braceletLinkEnabled()) stopSelf(); return }
         handler.removeCallbacks(tick)
         clearPending()
         store.event("Alerta cancelada · confirmaste que estás bien", incident)
@@ -967,8 +1014,9 @@ class GuardianMonitorService : Service(), SensorEventListener {
         clearPending()
         store.prefs.edit().remove("dispatch_id").apply()
         updateNotification()
-        if (!monitoring) { stopForeground(STOP_FOREGROUND_REMOVE); stopSelf() }
+        if (!monitoring && !braceletLinkEnabled()) { stopForeground(STOP_FOREGROUND_REMOVE); stopSelf() }
     }
+    private fun braceletLinkEnabled(): Boolean = store.prefs.getBoolean("bracelet_connection_enabled", false)
     private fun startLocation() {
         if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED &&
             checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) return

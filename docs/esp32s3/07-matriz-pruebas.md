@@ -11,8 +11,8 @@ placa física (COM5) y de lo que sigue pendiente en hardware.
 | Compilación del firmware | ESP-IDF v5.5.4, Windows | **OK** | `idf.py build`; binario de app `0x22bc60` bytes (2 276 448 B), 46 % libre; flasheado con `idf.py -p COM5 app-flash` |
 | Pruebas host del firmware | PC, gcc (w64devkit) | **73 comprobaciones, 0 fallos** | `falldet` 15, `voice` heredado 19, `voice_gate` 20, `ble_proto` 19 |
 | Autotest de la herramienta de voz heredada | PC, Python | **OK** | `train_voice_model.py --selftest`; no evalúa Alkove Spot |
-| Pruebas unitarias Android | Gradle / JVM | **142 pruebas: 139 pasan, 3 fallan** | Fallos preexistentes en `MedicationLabelParserTest`, ajenos a esta integración; `BleProtocolTest` 8/8 |
-| APK debug Android | Gradle | **BUILD SUCCESSFUL** | `app-debug.apk` (136 294 696 B) con configuración local |
+| Pruebas unitarias Android | Gradle / JVM | **143 pruebas: 140 pasan, 3 fallan** | Fallos preexistentes en `MedicationLabelParserTest`, ajenos a esta integración; `BleProtocolTest` 9/9 |
+| APK debug Android | Gradle | **BUILD SUCCESSFUL** | `app-debug.apk` (137 158 869 B) con configuración local; no se instaló en un teléfono |
 | Modelo Alkove Spot | verificación de archivos | **OK** | `spot-q4.mcu` 2 860 168 B, SHA-256 `6f7f52a2…c9687e`; librería `libalkove_spot_esp.a` SHA-256 `02ad0de8…32c21` |
 
 ## Pruebas host (`test/host`)
@@ -36,10 +36,10 @@ No requieren ESP-IDF ni placa. Compilan los módulos portables:
 
 ## Pruebas Android
 
-- `BleProtocolTest` (8 pruebas): parseo de `STATUS`, `VITALS`, `EVENTS` y
-  `NET`, construcción de paquetes `CONFIG`, `TIME`, `ACK` y credenciales de
-  red, con longitudes y valores little-endian.
-- `:app:testDebugUnitTest`: 142 pruebas, 139 correctas. Los 3 fallos de
+- `BleProtocolTest` (9 pruebas): parseo de `STATUS`, `VITALS`, `EVENTS`,
+  `CONFIG` y `NET`, construcción de paquetes `CONFIG`, `TIME`, `ACK` y
+  credenciales de red, con longitudes y valores little-endian.
+- `:app:testDebugUnitTest`: 143 pruebas, 140 correctas. Los 3 fallos de
   `MedicationLabelParserTest` ya existían antes de esta integración y no se
   tocaron.
 - `:app:assembleDebug`: compila el APK con la app del repositorio más la
@@ -63,7 +63,7 @@ sesiones de flasheo y arranque documentadas en
 | MAX30102 | **No respondía** (`0x57` sin ACK) en la prueba | Pendiente de conectar el sensor y verificar Part ID `0x15` |
 | Audio (micrófono/altavoz) | Inicializa; tono interno de 1 kHz captado por el micrófono (~17 000 RMS, con recorte) y voz TTS reproducida por el altavoz integrado captada por el micrófono | OK en prueba acústica interna; pendiente con personas |
 | Modelo de voz Alkove Spot | Cargado desde `voice_model`; PCM de 16 kHz con las 5 frases (6 eventos, mejor score 0,001); micrófono real con «ayuda» por el altavoz interno: detectada −1,710 con umbral efectivo −1,830 (82 %) y `alerta iniciada: tipo 2, confianza 831` (misma `start_alert` que las caídas); se canceló a los 4,5 s sin toque real | Motor, 5 frases y alerta de voz OK en placa; **sin validación con personas ni ruido real**; la falsa activación previa no se reprodujo ni se revalidó en campo; revisar la cancelación sin toque durante el tono |
-| BLE | Anuncia `AxTarget S3` | OK; pendiente emparejar y probar eventos/ACK con teléfono |
+| BLE | Anuncia `AxTarget S3` | OK; la app ahora empareja y lee/escribe CONFIG/estado. Pendiente probar con teléfono físico |
 
 ## Matriz de pruebas por área
 
@@ -78,7 +78,7 @@ sesiones de flasheo y arranque documentadas en
 | 7. BLE | `test_ble` (19) en host; anuncio en COM5 | Unitario + hardware | Anuncio OK; sin prueba con teléfono |
 | 8. Wi-Fi / HTTPS | Revisión de código y compilación; sin credenciales en la placa de prueba | — | Pendiente de configurar red y probar `curl` |
 | 9. Batería | Revisión del ADC/calibración; sin medida con multímetro | — | Pendiente de medición |
-| 10. Eventos en Android | `BleProtocolTest` 8/8; compilación de la app | Unitario | Pasa; pendiente recepción real en teléfono |
+| 10. Eventos en Android | `BleProtocolTest` 9/9; compilación de la app | Unitario | Pasa; pendiente recepción real en teléfono, alerta con llamadas y CONFIG por BLE |
 | 11. Supabase | Sin cambios en backend; compilación Android | — | Pendiente de prueba con cuenta y red |
 | 12. Alertas | Flujo de alertas existente invocado desde `GuardianMonitorService`; compilación | Código + compilación | Pendiente de prueba extremo a extremo |
 
@@ -108,7 +108,9 @@ sesiones de flasheo y arranque documentadas en
   se canceló a los 4,5 s sin toque real: hay que comprobar si el tono produce
   un toque fantasma en «Estoy bien» (también aplicaría a las caídas).
 - No hay prueba de extremo a extremo con teléfono Android emparejado: eventos,
-  ACK, hora, alertas, sincronización Supabase ni aviso a contactos.
+  ACK, hora, configuración desde el teléfono, alertas, sincronización Supabase
+  ni aviso a contactos. El APK debug compilado no se instaló ni se abrió en un
+  teléfono en esta revisión.
 - No hay prueba con Wi-Fi, mDNS, HTTPS con huella, ni medición de autonomía o
   de carga de batería.
 - La placa no expone el estado de carga del cargador; no se probó la gestión

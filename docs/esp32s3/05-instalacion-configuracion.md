@@ -110,14 +110,23 @@ APK: `app/build/outputs/apk/debug/app-debug.apk`.
 
 En la app:
 
-1. Abre la sección de dispositivos y pulsa **Conectar pulsera ESP32-S3**.
-2. Acepta el emparejamiento sin PIN.
-3. La app escribe la hora (`TIME`), lee `STATUS`/`VITALS`/`CONFIG`/`INFO`/`NET`,
-   se suscribe a `STATUS`, `VITALS`, `EVENTS` y a las características heredadas,
-   y confirma cada evento con `ACK`.
-4. Con URL base, huella y token presentes, el polling HTTPS se usa como respaldo
+1. Abre la sección de dispositivos y pulsa **Conectar pulsera ESP32-S3** (o
+   **Buscar pulsera ESP32-S3** en la pantalla de vinculación).
+2. La app crea el vínculo sola. Si Android muestra una solicitud de
+   emparejamiento, acéptala (sin PIN).
+3. La app lee `CONFIG`/`STATUS`/`VITALS`/`NET` de uno en uno, escribe la hora
+   (`TIME`), se suscribe a `STATUS`, `VITALS`, `EVENTS` y a las características
+   heredadas, y confirma cada evento con `ACK`.
+4. En la misma tarjeta, ajusta brillo, volumen, sensibilidad de voz y si se
+   detectan caídas y palabras de ayuda, y pulsa **Guardar y enviar a la
+   pulsera**. Los valores se guardan en el teléfono y se reenvían al conectar.
+5. Una caída recibida por Bluetooth abre la cuenta regresiva de 20 s en el
+   teléfono; la voz o la ayuda manual disparan la alerta al instante. Después
+   se envían SMS y llamadas a los contactos de confianza, aunque el monitoreo
+   del acelerómetro del teléfono esté apagado.
+6. Con URL base, huella y token presentes, el polling HTTPS se usa como respaldo
    del BLE.
-5. La app conserva intacto el flujo del Arduino UNO Q; si `esp32s3_ble_enabled`
+7. La app conserva intacto el flujo del Arduino UNO Q; si `esp32s3_ble_enabled`
    no está activo, se comporta como antes.
 
 Protocolo e integración en [04-protocolo-ble.md](04-protocolo-ble.md).

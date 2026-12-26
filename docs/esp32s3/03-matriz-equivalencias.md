@@ -49,7 +49,7 @@ contra el firmware `firmware/esp32s3_axtarget_care/`.
 | Táctil SPD2010 en modo BIOS/CPU | Pantalla sin interacción | El driver envía la secuencia de arranque; inicializó en COM5, falta prueba táctil guiada |
 | Bus I²C compartido con 5 dispositivos | Lecturas perdidas si una tarea monopoliza | Mutex con tiempo límite y sondeo en ráfagas de 8 muestras |
 | Audio + LVGL + BLE en el núcleo 0 | Tirones de interfaz | Prioridades fijas; voz y sensores en el núcleo 1 |
-| App Android sin probar en teléfono | Eventos, ACK o polling HTTPS podrían fallar en la práctica | `BleProtocolTest` 8/8 y compilación OK; falta prueba real de emparejamiento y flujo de alertas |
+| App Android sin probar en teléfono | Eventos, ACK, configuración BLE o polling HTTPS podrían fallar en la práctica | `BleProtocolTest` 9/9 y compilación OK; el cliente empareja solo y la UI envía CONFIG; falta prueba real de emparejamiento y flujo de alertas |
 | Consumo | Autonomía corta con Wi-Fi + BLE + pantalla | Medir; apagar Wi-Fi sin credenciales ya es el comportamiento por defecto y se puede bajar el brillo |
 | Certificado por unidad | Emparejamiento tras reflashear | Regenerar solo a propósito y volver a fijar la huella en la app |
 | Evento BLE sin recuperación histórica en la app | Una desconexión justo durante el aviso puede perder la entrega | El firmware guarda el evento en CSV; `ACK` confirma recepción y el historial se consulta por HTTPS |
