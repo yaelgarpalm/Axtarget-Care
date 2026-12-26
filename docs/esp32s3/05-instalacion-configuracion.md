@@ -68,7 +68,7 @@ axt_touch: Táctil listo (...)
 axt_max: MAX30102 listo en 0x57 (100 Hz efectivos)   # o "sin respuesta" si no está conectado
 axt_qmi: QMI8658 listo (±8 g, ±512 dps, ODR 60 Hz)
 axt_voice: modelo Alkove Spot espanol cargado ...
-axt_ble: Anunciando como "AxTarget S3"
+axt_ble: Anunciando como "axtarget watch"
 axt_app: tareas iniciadas
 ```
 

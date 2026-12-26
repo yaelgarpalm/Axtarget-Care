@@ -14,6 +14,7 @@ placa física (COM5) y de lo que sigue pendiente en hardware.
 | Pruebas unitarias Android | Gradle / JVM | **143 pruebas: 140 pasan, 3 fallan** | Fallos preexistentes en `MedicationLabelParserTest`, ajenos a esta integración; `BleProtocolTest` 9/9 |
 | APK debug Android | Gradle | **BUILD SUCCESSFUL** | `app-debug.apk` (136 294 696 B) con configuración local; no se instaló en un teléfono |
 | APK release Android 2.1.20 | Gradle | **BUILD SUCCESSFUL** | `app-release.apk` (124 020 386 B, SHA-256 `a99bd16a4205147eba275d1b60975d7868eb416c6a70a4c1e1bfd3d039ddffb9`); publicado como `AxTarget-Care-2.1.20.apk` en GitHub Releases; no se instaló en un teléfono |
+| APK release Android 2.1.21 | Gradle | **BUILD SUCCESSFUL** | `app-release.apk` (124 020 386 B, SHA-256 `9a40c0128c9e3872774660e853ee0a450338dd3d587b1454967ec12beb18b2d2`); versión 2.1.21 (versionCode 25), publicada como `AxTarget-Care-2.1.21.apk` en GitHub Releases; no se instaló en un teléfono |
 | Modelo Alkove Spot | verificación de archivos | **OK** | `spot-q4.mcu` 2 860 168 B, SHA-256 `6f7f52a2…c9687e`; librería `libalkove_spot_esp.a` SHA-256 `02ad0de8…32c21` |
 
 ## Pruebas host (`test/host`)
@@ -64,7 +65,7 @@ sesiones de flasheo y arranque documentadas en
 | MAX30102 | **No respondía** (`0x57` sin ACK) en la prueba | Pendiente de conectar el sensor y verificar Part ID `0x15` |
 | Audio (micrófono/altavoz) | Inicializa; tono interno de 1 kHz captado por el micrófono (~17 000 RMS, con recorte) y voz TTS reproducida por el altavoz integrado captada por el micrófono | OK en prueba acústica interna; pendiente con personas |
 | Modelo de voz Alkove Spot | Cargado desde `voice_model`; PCM de 16 kHz con las 5 frases (6 eventos, mejor score 0,001); micrófono real con «ayuda» por el altavoz interno: detectada −1,710 con umbral efectivo −1,830 (82 %) y `alerta iniciada: tipo 2, confianza 831` (misma `start_alert` que las caídas); se canceló a los 4,5 s sin toque real | Motor, 5 frases y alerta de voz OK en placa; **sin validación con personas ni ruido real**; la falsa activación previa no se reprodujo ni se revalidó en campo; revisar la cancelación sin toque durante el tono |
-| BLE | Anuncia `AxTarget S3` | OK; pendiente emparejar y probar eventos/ACK con teléfono |
+| BLE | Anuncia `axtarget watch` | OK; confirmado en el arranque por COM5: `axt_ble: Anunciando como "axtarget watch"` (nombre en el paquete de anuncio principal, UUID heredado en la respuesta de escaneo). Pendiente emparejar y probar eventos/ACK con teléfono |
 
 ## Matriz de pruebas por área
 

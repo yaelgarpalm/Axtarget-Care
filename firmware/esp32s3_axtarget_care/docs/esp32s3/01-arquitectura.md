@@ -75,7 +75,7 @@ generen dos alertas.
 6. `axt_audio`: micrófono y altavoz.
 7. `axt_voice`: carga de Alkove Spot desde la partición `voice_model`.
 8. `axt_events` sobre SPIFFS.
-9. `axt_ble`: anuncia `AxTarget S3`.
+9. `axt_ble`: anuncia `axtarget watch`.
 10. `axt_net`: solo inicia Wi-Fi si hay credenciales guardadas; sin credenciales
     deja la radio apagada y mantiene BLE y monitoreo local.
 11. `axt_ui`: construye las vistas R01–R20 de Figma y la pantalla de ajuste de

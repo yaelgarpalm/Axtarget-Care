@@ -9,7 +9,6 @@ import android.bluetooth.BluetoothGattDescriptor
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
 import android.bluetooth.le.ScanCallback
-import android.bluetooth.le.ScanFilter
 import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
 import android.content.BroadcastReceiver
@@ -20,7 +19,6 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
-import android.os.ParcelUuid
 import org.json.JSONObject
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -210,12 +208,17 @@ internal class Esp32S3BleClient(
         publishStatus("Buscando la pulsera ESP32-S3 por Bluetooth…")
         val callback = object : ScanCallback() {
             override fun onScanResult(callbackType: Int, result: ScanResult) {
-                if (!active || gatt != null) return
-                // El ESP32-S3 se anuncia como «AxTarget S3» en la respuesta de
-                // escaneo. Si el nombre ya es visible y no coincide (por ejemplo
-                // un UNO Q), no se intenta conectar para no interferir.
+                if (!active || gatt != null || pendingDevice != null || isConnected) return
+                // El reloj se anuncia como «axtarget watch» en el paquete de
+                // anuncio principal. Se escanea sin filtro de UUID: se acepta el
+                // dispositivo que coincide por nombre, o por el servicio heredado
+                // si el nombre aún no llegó en la respuesta de escaneo.
                 val advertisedName = result.scanRecord?.deviceName ?: result.device.name
-                if (!advertisedName.isNullOrBlank() && !advertisedName.startsWith(EXPECTED_NAME)) return
+                val nameMatches = advertisedName != null &&
+                    ACCEPTED_NAMES.any { advertisedName.startsWith(it, ignoreCase = true) }
+                val legacyService = result.scanRecord?.serviceUuids
+                    ?.any { it.uuid == BleProtocol.LEGACY_SERVICE } == true
+                if (!nameMatches && !(advertisedName.isNullOrBlank() && legacyService)) return
                 stopScan()
                 pendingDevice = result.device
                 val bonded = runCatching { result.device.bondState == BluetoothDevice.BOND_BONDED }.getOrDefault(false)
@@ -236,15 +239,15 @@ internal class Esp32S3BleClient(
             }
 
             override fun onScanFailed(errorCode: Int) {
+                if (this !== scanCallback) return
                 stopScan()
                 retry("No se pudo buscar la pulsera ESP32-S3 (BLE $errorCode).")
             }
         }
         scanCallback = callback
         scanning = true
-        val filters = listOf(ScanFilter.Builder().setServiceUuid(ParcelUuid(BleProtocol.LEGACY_SERVICE)).build())
         val settings = ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build()
-        runCatching { activeScanner.startScan(filters, settings, callback) }
+        runCatching { activeScanner.startScan(null, settings, callback) }
             .onFailure { stopScan(); retry("No se pudo iniciar Bluetooth: ${it.javaClass.simpleName}.") }
         handler.removeCallbacks(scanTimeoutTask)
         handler.postDelayed(scanTimeoutTask, SCAN_WINDOW_MS)
@@ -615,8 +618,8 @@ internal class Esp32S3BleClient(
         private const val BOND_TIMEOUT_MS = 20_000L
         private const val SETUP_TIMEOUT_MS = 4_000L
         private const val EXTRA_PREVIOUS_BOND_STATE = "android.bluetooth.device.extra.PREVIOUS_BOND_STATE"
-        /** Nombre anunciado por el firmware ESP32-S3 (ble_gap_adv_rsp_set_fields). */
-        private const val EXPECTED_NAME = "AxTarget S3"
+        /** Nombres anunciados por el firmware ESP32-S3 en el paquete de anuncio. */
+        private val ACCEPTED_NAMES = listOf("axtarget watch", "AxTarget S3")
         private val SETUP_UUIDS = setOf(
             BleProtocol.EXT_CONFIG,
             BleProtocol.EXT_STATUS,

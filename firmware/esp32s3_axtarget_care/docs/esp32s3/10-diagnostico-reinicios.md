@@ -37,7 +37,7 @@ Se encontraron registros seriales anteriores en `build/log/`:
 ## Estado de validación
 
 Tras apagar el AP automático, se flasheó solo la aplicación (`app-flash`) y la
-placa anunció BLE como `AxTarget S3`; se observó durante más de 60 segundos sin
+placa anunció BLE como `axtarget watch`; se observó durante más de 60 segundos sin
 reinicio. En esa prueba el panel, táctil, QMI8658 y audio inicializaron. El
 MAX30102 no fue detectado. No se reprodujo todavía el panic antiguo de división
 por cero, que se registró al activar una alerta de caída. Para cerrarlo hace

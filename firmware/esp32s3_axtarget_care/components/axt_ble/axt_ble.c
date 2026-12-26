@@ -20,7 +20,7 @@
 #include "services/gap/ble_svc_gap.h"
 #include "services/gatt/ble_svc_gatt.h"
 
-#define DEVICE_NAME "AxTarget S3"
+#define DEVICE_NAME "axtarget watch"
 
 static const char *TAG = "axt_ble";
 
@@ -263,18 +263,21 @@ static int gap_event(struct ble_gap_event *event, void *arg)
 
 static void advertise(void)
 {
+    /* El nombre va en el paquete de anuncio principal para que el teléfono lo
+     * muestre al instante (lista de Bluetooth y escaneo de la app). El UUID
+     * heredado va en la respuesta de escaneo: ambos no caben juntos en 31 B. */
     struct ble_hs_adv_fields fields = {0};
     fields.flags = BLE_HS_ADV_F_DISC_GEN | BLE_HS_ADV_F_BREDR_UNSUP;
-    fields.uuids128 = &UUID_LEGACY_SVC;
-    fields.num_uuids128 = 1;
-    fields.uuids128_is_complete = 1;
+    fields.name = (const uint8_t *)DEVICE_NAME;
+    fields.name_len = (uint8_t)strlen(DEVICE_NAME);
+    fields.name_is_complete = 1;
     int rc = ble_gap_adv_set_fields(&fields);
     if (rc != 0) ESP_LOGW(TAG, "adv_set_fields: %d", rc);
 
     struct ble_hs_adv_fields rsp = {0};
-    rsp.name = (const uint8_t *)DEVICE_NAME;
-    rsp.name_len = (uint8_t)strlen(DEVICE_NAME);
-    rsp.name_is_complete = 1;
+    rsp.uuids128 = &UUID_LEGACY_SVC;
+    rsp.num_uuids128 = 1;
+    rsp.uuids128_is_complete = 1;
     rc = ble_gap_adv_rsp_set_fields(&rsp);
     if (rc != 0) ESP_LOGW(TAG, "adv_rsp_set_fields: %d", rc);
 

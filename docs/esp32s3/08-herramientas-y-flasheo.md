@@ -137,7 +137,7 @@ Usa `erase-flash` solo cuando sea aceptable perder la configuración almacenada.
 idf.py -p PORT monitor
 ```
 
-Debe anunciarse como `AxTarget S3`, inicializarse la pantalla de 412×412, la interfaz LVGL con las vistas R01–R20, el QMI8658, el audio, el modelo `Alkove Spot espanol cargado` y el servicio BLE. Si no hay credenciales Wi-Fi aparece `Wi-Fi sin configurar; se mantiene BLE y el monitoreo local` (no hay punto de acceso por defecto). El MAX30102 no estaba conectado en la última prueba en COM5. La validación de MAX30102, táctil recorriendo las vistas, caídas reales, voz con personas, batería y consumo requiere la placa física; las pruebas host no sustituyen esas comprobaciones.
+Debe anunciarse como `axtarget watch`, inicializarse la pantalla de 412×412, la interfaz LVGL con las vistas R01–R20, el QMI8658, el audio, el modelo `Alkove Spot espanol cargado` y el servicio BLE. Si no hay credenciales Wi-Fi aparece `Wi-Fi sin configurar; se mantiene BLE y el monitoreo local` (no hay punto de acceso por defecto). El MAX30102 no estaba conectado en la última prueba en COM5. La validación de MAX30102, táctil recorriendo las vistas, caídas reales, voz con personas, batería y consumo requiere la placa física; las pruebas host no sustituyen esas comprobaciones.
 
 ## 7. Inicio de sesión con Google en Android
 
@@ -175,7 +175,7 @@ El error exacto `DEVELOPER_ERROR`, una pantalla que vuelve sin sesión o un mens
 - `idf.py build` con ESP-IDF 5.5.4: compila el firmware, no prueba sensores reales.
 - `./gradlew :app:testDebugUnitTest`: 143 pruebas, 140 pasan; 3 fallos preexistentes en `MedicationLabelParserTest`. `BleProtocolTest` 9/9.
 - `./gradlew :app:assembleDebug`: compila el APK de depuración.
-- Observado en placa (COM5): flasheo (`app-flash`), arranque estable, pantalla, táctil (init), QMI8658, audio, carga de Alkove Spot y anuncio BLE «AxTarget S3». En pruebas acústicas internas, el motor detectó las 5 frases con PCM de 16 kHz y la detección de «ayuda» con el micrófono real (voz por el altavoz integrado) inició la alerta tipo 2, igual que una caída. El TTS del PC no llegó al micrófono en ese montaje. MAX30102 sin conectar en esa prueba.
+- Observado en placa (COM5): flasheo (`app-flash`), arranque estable, pantalla, táctil (init), QMI8658, audio, carga de Alkove Spot y anuncio BLE «axtarget watch». En pruebas acústicas internas, el motor detectó las 5 frases con PCM de 16 kHz y la detección de «ayuda» con el micrófono real (voz por el altavoz integrado) inició la alerta tipo 2, igual que una caída. El TTS del PC no llegó al micrófono en ese montaje. MAX30102 sin conectar en esa prueba.
 - Teléfono y placa reales: necesarios para Google, callback del navegador, BLE/ACK/eventos, táctil recorriendo R01–R20, MAX30102, caídas y voz reales, Wi-Fi/HTTPS y batería.
 - El modelo de voz no está validado con personas ni con ruido real, ni es un sistema de emergencia certificado; ver [07-matriz-pruebas.md](07-matriz-pruebas.md).
 

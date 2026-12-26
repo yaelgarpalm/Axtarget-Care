@@ -1,7 +1,7 @@
 # Protocolo BLE
 
 Implementación: `components/axt_ble/` (NimBLE). Todos los enteros van en
-**little-endian**. El nombre anunciado es `AxTarget S3`.
+**little-endian**. El nombre anunciado es `axtarget watch`.
 
 ## Compatibilidad
 
@@ -171,7 +171,7 @@ credenciales se guardan en NVS y **se aplican al reiniciar**.
 ## Secuencia recomendada para la app
 
 1. Escanear filtrando por el UUID heredado `6b9f0001-…` (compatible con la app
-   actual) o por nombre `AxTarget S3`.
+   actual) o por nombre `axtarget watch`.
 2. Conectar, emparejar y esperar a que `STATUS.flags` tenga el bit 6 (cifrado).
 3. Escribir `TIME` con la hora del teléfono (una vez por conexión).
 4. Leer `STATUS`, `VITALS`, `CONFIG` e `INFO`. (`Esp32S3BleClient` ya dispone de

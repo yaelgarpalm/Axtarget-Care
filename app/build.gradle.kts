@@ -20,8 +20,8 @@ android {
         if (auditBuild) applicationIdSuffix = ".audit"
         minSdk = 24
         targetSdk = 36
-        versionCode = 24
-        versionName = "2.1.20"
+        versionCode = 25
+        versionName = "2.1.21"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "SUPABASE_URL", buildConfigString(configValue("AXTARGET_SUPABASE_URL")))
         buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", buildConfigString(configValue("AXTARGET_SUPABASE_PUBLISHABLE_KEY")))

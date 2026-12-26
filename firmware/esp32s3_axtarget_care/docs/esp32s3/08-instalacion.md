@@ -50,7 +50,7 @@ axt_touch: Táctil listo (estado ...)
 axt_max: MAX30102 listo en 0x57 (100 Hz efectivos)
 axt_qmi: QMI8658 listo (±8 g, ±512 dps, ODR 60 Hz)
 axt_voice: modelo Alkove Spot español cargado (con partición y pesos presentes)
-axt_ble: Anunciando como "AxTarget S3"
+axt_ble: Anunciando como "axtarget watch"
 axt_app: tareas iniciadas
 ```
 
@@ -105,7 +105,7 @@ SHA-256 que publica el dispositivo en lugar de desactivar la validación.
 ## Emparejar con la app
 
 1. Abre la app, ve a la sección de dispositivos y pulsa **Conectar pulsera
-   ESP32-S3** (o busca `AxTarget S3` / el UUID heredado `6b9f0001-…`).
+   ESP32-S3** (o busca `axtarget watch` / el UUID heredado `6b9f0001-…`).
 2. Acepta el emparejamiento (no hay PIN).
 3. `Esp32S3BleClient` escribe la hora (`TIME`), lee `STATUS`/`VITALS`/`CONFIG`/
    `INFO`/`NET`, se suscribe a `STATUS`/`VITALS`/`EVENTS` y a las tres

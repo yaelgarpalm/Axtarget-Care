@@ -933,7 +933,7 @@ static void build_pairing(void)
     title(scr, "Vincular reloj");
     lv_obj_t *ico = mk_label(scr, LV_SYMBOL_BLUETOOTH, &lv_font_montserrat_48, COL_PERSIAN);
     lv_obj_align(ico, LV_ALIGN_TOP_MID, 0, 94);
-    lv_obj_t *name = mk_label(scr, "AxTarget S3", &lv_font_montserrat_28, COL_INK);
+    lv_obj_t *name = mk_label(scr, "axtarget watch", &lv_font_montserrat_28, COL_INK);
     lv_obj_align(name, LV_ALIGN_TOP_MID, 0, 158);
     s_settings_ssid = mk_label(scr, "Bluetooth: desconectado", &lv_font_montserrat_16, COL_MUTED);
     lv_obj_align(s_settings_ssid, LV_ALIGN_TOP_MID, 0, 202);

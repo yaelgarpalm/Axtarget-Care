@@ -1,7 +1,7 @@
 # Protocolo BLE
 
 Implementación: `components/axt_ble/` (NimBLE). Todos los enteros van en
-**little-endian**. El nombre anunciado es `AxTarget S3`.
+**little-endian**. El nombre anunciado es `axtarget watch`.
 
 ## Compatibilidad
 
@@ -12,8 +12,10 @@ El dispositivo expone **dos servicios**:
 2. **Extendido** — estado completo, eventos con fecha, acuse de recibo,
    configuración, hora, comandos, información y red.
 
-El anuncio incluye el UUID del servicio heredado, de modo que el filtro de
-escaneo de la app actual sigue encontrando el dispositivo.
+El paquete de anuncio principal lleva el nombre `axtarget watch`; la respuesta
+de escaneo lleva el UUID del servicio heredado `6b9f0001-…` (ambos no caben
+juntos en 31 bytes). La app busca sin filtro de UUID y acepta el dispositivo
+por su nombre (o por el UUID heredado si aún no llega el nombre).
 
 ## Seguridad
 
@@ -170,8 +172,8 @@ credenciales se guardan en NVS y **se aplican al reiniciar**.
 
 ## Secuencia recomendada para la app
 
-1. Escanear filtrando por el UUID heredado `6b9f0001-…` (compatible con la app
-   actual) o por nombre `AxTarget S3`.
+1. Escanear sin filtro y aceptar el dispositivo por su nombre `axtarget watch`
+   (o por el UUID heredado `6b9f0001-…` si aún no llega el nombre).
 2. Conectar. Si el teléfono no tiene el vínculo, la app llama a `createBond()`
    y espera el emparejamiento «Just Works» (sin PIN); al quedar vinculado
    conecta. El firmware inicia la seguridad al conectar y confirma con el bit 6
