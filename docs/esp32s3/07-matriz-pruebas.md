@@ -1,6 +1,6 @@
 # Pruebas y validación
 
-Última ejecución de pruebas automatizadas: **20–21 de diciembre de 2026**.
+Última ejecución de pruebas automatizadas: **2 de enero de 2027**.
 Distingue lo comprobado por compilación o prueba en PC de lo observado en la
 placa física (COM5) y de lo que sigue pendiente en hardware.
 
@@ -11,11 +11,12 @@ placa física (COM5) y de lo que sigue pendiente en hardware.
 | Compilación del firmware | ESP-IDF v5.5.4, Windows | **OK** | `idf.py build`; binario de app `0x22bc60` bytes (2 276 448 B), 46 % libre; flasheado con `idf.py -p COM5 app-flash` |
 | Pruebas host del firmware | PC, gcc (w64devkit) | **73 comprobaciones, 0 fallos** | `falldet` 15, `voice` heredado 19, `voice_gate` 20, `ble_proto` 19 |
 | Autotest de la herramienta de voz heredada | PC, Python | **OK** | `train_voice_model.py --selftest`; no evalúa Alkove Spot |
-| Pruebas unitarias Android | Gradle / JVM | **143 pruebas: 140 pasan, 3 fallan** | Fallos preexistentes en `MedicationLabelParserTest`, ajenos a esta integración; `BleProtocolTest` 9/9 |
+| Pruebas unitarias Android | Gradle / JVM | **149 pruebas: 149 pasan** | `BleProtocolTest` 9/9, `CaregiverAlertPolicyTest` 2/2, `FallSequenceDetectorTest` 4/4; `MedicationLabelParserTest` 23/23 (3 pruebas actualizadas al modelo actual) |
 | APK debug Android | Gradle | **BUILD SUCCESSFUL** | `app-debug.apk` (136 294 696 B) con configuración local; no se instaló en un teléfono |
 | APK release Android 2.1.20 | Gradle | **BUILD SUCCESSFUL** | `app-release.apk` (124 020 386 B, SHA-256 `a99bd16a4205147eba275d1b60975d7868eb416c6a70a4c1e1bfd3d039ddffb9`); publicado como `AxTarget-Care-2.1.20.apk` en GitHub Releases; no se instaló en un teléfono |
 | APK release Android 2.1.21 | Gradle | **BUILD SUCCESSFUL** | `app-release.apk` (124 020 386 B, SHA-256 `9a40c0128c9e3872774660e853ee0a450338dd3d587b1454967ec12beb18b2d2`); versión 2.1.21 (versionCode 25), publicada como `AxTarget-Care-2.1.21.apk` en GitHub Releases; no se instaló en un teléfono |
 | APK release Android 2.1.22 | Gradle | **BUILD SUCCESSFUL** | `app-release.apk` (124 020 386 B, SHA-256 `063b7d3b940ec3a32f6f4e140db5642caa20579584a6b8008d6cf5b6e5a86f30`); versión 2.1.22 (versionCode 26): la app reconoce la pulsera ESP32-S3 conectada por sincronización reciente de estado (antes solo aceptaba «conectada por Bluetooth» del UNO Q y mostraba «Sin conexión» aun vinculada); publicada como `AxTarget-Care-2.1.22.apk` en GitHub Releases; no se instaló en un teléfono |
+| APK release Android 2.1.23 | Gradle | **BUILD SUCCESSFUL** | `app-release.apk` (124 020 478 B, SHA-256 `11bc208b4a85984b3a5700e69d9f2f8e0c1cd530fc38f559514fdb74ef7715ad`); versión 2.1.23 (versionCode 27): integra la pull request #1 (avisos al cuidador con la app cerrada, llamada o SMS sin exigir ambos, cámara con posposición de acostarse despacio y zona de descanso, firma de publicación opcional, órbita animada en la app y la web) y `:app:testDebugUnitTest` 149/149; publicada como `AxTarget-Care-2.1.23.apk` en GitHub Releases; no se instaló en un teléfono |
 | Modelo Alkove Spot | verificación de archivos | **OK** | `spot-q4.mcu` 2 860 168 B, SHA-256 `6f7f52a2…c9687e`; librería `libalkove_spot_esp.a` SHA-256 `02ad0de8…32c21` |
 
 ## Pruebas host (`test/host`)
